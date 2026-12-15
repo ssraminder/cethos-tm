@@ -129,6 +129,23 @@ all match/glossary tooling lives in the right pane now.
 
 ---
 
+### Screen preview (GlobalLink eCOA jobs)
+
+Jobs made from a GlobalLink `.txlf` file (for example eCOA questionnaire
+screens) open with a **Screen preview** on the left. It shows every field of
+the original screen file, English and your language side by side, with the
+original formatting (paragraphs, underline, bold).
+
+- Click into a segment and its text is highlighted in the preview, which
+  scrolls to it. Click text in the preview to jump to its segment.
+- The preview follows what you type before you save, so you can check how a
+  sentence reads in its field, including sentences split over two segments.
+- Untranslated text shows the English in grey italics.
+- **Open in GlobalLink XCompare** opens TransPerfect's own preview, if you
+  have a TransPerfect login.
+- **Hide screen preview** (above the segment list) gives the segments the full
+  width. On wide screens the TM/terms pane stays on the right.
+
 ## Working through a segment
 
 The basic loop:

@@ -14,6 +14,9 @@ import type { ImagePageView, ImageRegionView } from "./ImagePane";
 import type { ImageRegionLocation, StoredImagePage } from "@/lib/jobs/image-extraction";
 import { fieldChecks, fieldKind, houseDates } from "@/lib/qa/field-rules";
 import { jobEditAccess } from "@/lib/jobs/edit-access";
+import { buildTxlfPreview, tagDisplayHtml, type TxlfPreviewModel } from "@/lib/ecoa/txlf-preview";
+import type { PreviewSegment } from "./TxlfPreviewPane";
+import type { InlineTag } from "@/lib/xliff/tags";
 
 export default async function EditorPage({
   params,
@@ -144,6 +147,39 @@ export default async function EditorPage({
       canComment: isAssignedToMe || isStaff || job.reviewer_id === me.id,
     };
   }
+  // GlobalLink .txlf jobs: rebuild the screen file from the stored original
+  // for the preview pane. Every segment is sent (not just the filtered rows),
+  // since a field can span several segments. A failure only hides the pane.
+  let txlfPreview: { model: TxlfPreviewModel; segments: PreviewSegment[] } | null = null;
+  if (job.source_format === "txlf" && job.source_storage_path) {
+    try {
+      const [{ data: file }, { data: allSegs }] = await Promise.all([
+        supabase.storage.from("cat-source-files").download(job.source_storage_path),
+        supabase
+          .from("segments")
+          .select("id, seq, source_text, target_text, status, meta")
+          .eq("job_id", jobId)
+          .order("seq", { ascending: true }),
+      ]);
+      if (file) {
+        const model = buildTxlfPreview(Buffer.from(await file.arrayBuffer()).toString("utf8"));
+        const previewSegments: PreviewSegment[] = ((allSegs ?? []) as Array<{
+          id: string; seq: number; source_text: string; target_text: string; status: string; meta: { tags?: unknown } | null;
+        }>).map((s) => ({
+          id: s.id,
+          seq: s.seq,
+          source: s.source_text,
+          target: s.target_text ?? "",
+          status: s.status,
+          tags: tagDisplayHtml(Array.isArray(s.meta?.tags) ? (s.meta!.tags as InlineTag[]) : null),
+        }));
+        txlfPreview = { model, segments: previewSegments };
+      }
+    } catch (e) {
+      console.error("[editor] txlf preview failed:", e instanceof Error ? e.message : String(e));
+    }
+  }
+
   // Segment meta (tag inventories, locations) stays on the server.
   const clientSegments = (segments ?? []).map((s) => {
     const { meta, ...rest } = s as typeof s & { meta?: unknown };
@@ -314,6 +350,7 @@ export default async function EditorPage({
           targetRtl={isRtlCode(job.target_lang)}
           segments={clientSegments as never}
           image={imageView}
+          txlfPreview={txlfPreview}
           highlightedSourceById={Object.fromEntries(
             (segments ?? []).map((s) => {
               const hits = termHits.get(s.id) ?? [];
