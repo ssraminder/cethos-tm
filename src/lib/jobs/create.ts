@@ -13,6 +13,7 @@ import { extractJsonBuffer } from "@/lib/jobs/json-extraction";
 import { segmentText, totalWords, type Segment } from "@/lib/jobs/segmentation";
 import { parseXliff } from "@/lib/xliff/parse";
 import { parseSdlXliff } from "@/lib/xliff/sdlxliff";
+import { parseTxlf } from "@/lib/xliff/txlf";
 import { parseSdlPackage } from "@/lib/xliff/sdl-package";
 import { generateJobReference } from "@/lib/jobs/reference";
 import { getOrCreateDefaultTm } from "@/lib/tm/default-tm";
@@ -83,7 +84,7 @@ export async function createJobFromBuffer(input: CreateJobInput): Promise<Create
   let actualSource = input.source_lang;
   let actualTarget = input.target_lang;
 
-  if (format === "xliff" || format === "sdlxliff" || format === "sdlppx") {
+  if (format === "xliff" || format === "sdlxliff" || format === "sdlppx" || format === "txlf") {
     let allUnits: import("@/lib/xliff/parse").XliffUnit[];
     let parsedSourceLang: string;
     let parsedTargetLang: string;
@@ -93,6 +94,11 @@ export async function createJobFromBuffer(input: CreateJobInput): Promise<Create
       allUnits = pkg.all_units;
       parsedSourceLang = pkg.source_lang;
       parsedTargetLang = pkg.target_lang;
+    } else if (format === "txlf") {
+      const parsed = parseTxlf(input.source_buffer);
+      allUnits = parsed.units;
+      parsedSourceLang = parsed.source_lang;
+      parsedTargetLang = parsed.target_lang;
     } else if (format === "sdlxliff") {
       const parsed = parseSdlXliff(input.source_buffer);
       allUnits = parsed.units;

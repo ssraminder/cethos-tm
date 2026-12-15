@@ -21,7 +21,19 @@ export interface ExtractedSegment {
   tags: InlineTag[];
 }
 
-const TAG_RE = /<\/?\w+(?:\s+[^>]*?)?\/?>/g;
+// XLIFF native-code elements (<bpt>, <ept>, <ph>, <it>) carry the original
+// markup as escaped text inside them, e.g. <bpt id="0">&lt;u&gt;</bpt>. The
+// whole element is one tag: its content must not leak into the
+// translator's text. Any other element (<g>, <x/>, <mrk>, ...) is matched
+// tag by tag.
+const TAG_RE = /<(bpt|ept|ph|it)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1>)|<\/?[\w:-]+(?:\s+[^>]*?)?\/?>/g;
+
+function tagKind(match: string): InlineTag["kind"] {
+  if (/^<bpt\b/i.test(match)) return "open";
+  if (/^<ept\b/i.test(match)) return "close";
+  if (/^<(ph|it)\b/i.test(match)) return "empty";
+  return match.endsWith("/>") ? "empty" : match.startsWith("</") ? "close" : "open";
+}
 
 function decodeEntities(s: string): string {
   return s
@@ -41,9 +53,7 @@ export function extractInlineTags(innerXml: string): ExtractedSegment {
   let id = 0;
   const plain = innerXml.replace(TAG_RE, (match) => {
     id += 1;
-    const kind: InlineTag["kind"] = match.endsWith("/>") ? "empty"
-      : match.startsWith("</") ? "close" : "open";
-    tags.push({ id, original_xml: match, kind });
+    tags.push({ id, original_xml: match, kind: tagKind(match) });
     return `{${id}}`;
   });
   return { plain_text: decodeEntities(plain), tags };
@@ -63,7 +73,7 @@ export function findInnerXml(block: string, tagName: string): string | null {
  * Iterate <trans-unit> blocks in a raw XLIFF 1.2 string. Each block is the
  * full XML span including the opening + closing tags.
  */
-export function* iterateTransUnits(raw: string): Generator<{ id: string; block: string; approved: boolean }> {
+export function* iterateTransUnits(raw: string): Generator<{ id: string; block: string; approved: boolean; attrs: string }> {
   const re = /<trans-unit\b([^>]*)>([\s\S]*?)<\/trans-unit>/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(raw)) !== null) {
@@ -71,8 +81,17 @@ export function* iterateTransUnits(raw: string): Generator<{ id: string; block: 
     const inner = m[2];
     const idMatch = attrs.match(/\bid\s*=\s*["']([^"']+)["']/i);
     const apMatch = attrs.match(/\bapproved\s*=\s*["']yes["']/i);
-    yield { id: idMatch ? idMatch[1] : "", block: inner, approved: !!apMatch };
+    yield { id: idMatch ? idMatch[1] : "", block: inner, approved: !!apMatch, attrs };
   }
+}
+
+/**
+ * The part of a trans-unit body that holds its own <source>/<target>:
+ * everything outside <alt-trans> (previous versions, TM matches), whose
+ * <target> elements are suggestions, not the unit's translation.
+ */
+export function withoutAltTrans(block: string): string {
+  return block.replace(/<alt-trans\b[\s\S]*?<\/alt-trans>/gi, "");
 }
 
 export interface ReinsertResult {
@@ -98,30 +117,24 @@ export function reinsertInlineTags(targetText: string, tags: InlineTag[]): Reins
   const byId = new Map(tags.map((t) => [t.id, t.original_xml]));
   const unresolved = new Set<number>();
 
-  const out = targetText.replace(/\{(\d+)\}/g, (_match, idStr) => {
-    const id = Number(idStr);
-    const xml = byId.get(id);
-    if (!xml) {
-      unresolved.add(id);
-      return `{${id}}`;
-    }
-    return xml;
-  });
-
-  // The non-placeholder portions still need XML escaping. Reconstruct piece by piece.
+  // Walk the translator's text: escape the plain parts, put the original tag
+  // XML back (unescaped) where each {N} placeholder is.
   const parts: string[] = [];
   let i = 0;
   const placeholderRe = /\{(\d+)\}/g;
   let m: RegExpExecArray | null;
-  while ((m = placeholderRe.exec(out)) !== null) {
-    if (m.index > i) parts.push(escapeXml(out.slice(i, m.index)));
+  while ((m = placeholderRe.exec(targetText)) !== null) {
+    if (m.index > i) parts.push(escapeXml(targetText.slice(i, m.index)));
     const id = Number(m[1]);
     const xml = byId.get(id);
     if (xml) parts.push(xml);
-    else parts.push(escapeXml(`{${id}}`));
+    else {
+      unresolved.add(id);
+      parts.push(escapeXml(`{${id}}`));
+    }
     i = m.index + m[0].length;
   }
-  if (i < out.length) parts.push(escapeXml(out.slice(i)));
+  if (i < targetText.length) parts.push(escapeXml(targetText.slice(i)));
 
   return {
     xml_inner: parts.join(""),
