@@ -10,12 +10,13 @@ import {
   type OoxmlParagraphSegment,
 } from "./ooxml-tags";
 
-export type SupportedFormat = "txt" | "md" | "html" | "docx" | "xlsx" | "pptx" | "json" | "xliff" | "sdlxliff" | "sdlppx" | "image" | "unknown";
+export type SupportedFormat = "txt" | "md" | "html" | "docx" | "xlsx" | "pptx" | "json" | "xliff" | "sdlxliff" | "sdlppx" | "txlf" | "image" | "unknown";
 
 const MIME_BY_EXT: Record<string, string> = {
   ".sdlxliff": "application/x-xliff+xml",
   ".sdlppx": "application/zip",
   ".sdlrpx": "application/zip",
+  ".txlf": "application/x-xliff+xml",
   ".xliff": "application/x-xliff+xml",
   ".xlf": "application/x-xliff+xml",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -52,6 +53,7 @@ export function detectFormat(filename: string, mimeType: string | undefined): Su
   if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
   if (lower.endsWith(".json")) return "json";
   if (lower.endsWith(".sdlxliff")) return "sdlxliff";
+  if (lower.endsWith(".txlf")) return "txlf";
   if (lower.endsWith(".xliff") || lower.endsWith(".xlf")) return "xliff";
   if (lower.endsWith(".sdlppx") || lower.endsWith(".sdlrpx")) return "sdlppx";
   // Scanned documents and photos go through OCR (lib/jobs/image-extraction.ts).
@@ -112,6 +114,7 @@ export async function extractText(buffer: Buffer, format: SupportedFormat): Prom
 
     case "xliff":
     case "sdlxliff":
+    case "txlf":
       throw new Error("XLIFF/SDLXLIFF should be ingested via parseXliff()/parseSdlXliff(), not extractText().");
 
     case "sdlppx":
@@ -175,6 +178,7 @@ export async function extractParagraphsWithTags(
 
     case "xliff":
     case "sdlxliff":
+    case "txlf":
       throw new Error("XLIFF/SDLXLIFF should be ingested via parseXliff()/parseSdlXliff(), not extractParagraphsWithTags().");
 
     case "sdlppx":

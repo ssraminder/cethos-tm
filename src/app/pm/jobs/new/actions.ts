@@ -15,6 +15,7 @@ import {
 import { segmentText, totalWords, type Segment } from "@/lib/jobs/segmentation";
 import { parseXliff } from "@/lib/xliff/parse";
 import { parseSdlXliff } from "@/lib/xliff/sdlxliff";
+import { parseTxlf } from "@/lib/xliff/txlf";
 import { parseSdlPackage } from "@/lib/xliff/sdl-package";
 import { extractXlsxBuffer } from "@/lib/jobs/xlsx-extraction";
 import { extractPptxBuffer } from "@/lib/jobs/pptx-extraction";
@@ -107,7 +108,7 @@ export async function createJobFromUploadAction(formData: FormData): Promise<voi
   let imageExtraction: ImageExtraction | null = null;
   let actualSourceLang = source_lang;
   let actualTargetLang = target_lang;
-  if (format === "xliff" || format === "sdlxliff" || format === "sdlppx") {
+  if (format === "xliff" || format === "sdlxliff" || format === "sdlppx" || format === "txlf") {
     let allUnits: import("@/lib/xliff/parse").XliffUnit[];
     try {
       if (format === "sdlppx") {
@@ -115,6 +116,11 @@ export async function createJobFromUploadAction(formData: FormData): Promise<voi
         allUnits = pkg.all_units;
         if (pkg.source_lang) actualSourceLang = pkg.source_lang;
         if (pkg.target_lang) actualTargetLang = pkg.target_lang;
+      } else if (format === "txlf") {
+        const parsed = parseTxlf(buffer);
+        allUnits = parsed.units;
+        if (parsed.source_lang) actualSourceLang = parsed.source_lang;
+        if (parsed.target_lang) actualTargetLang = parsed.target_lang;
       } else if (format === "sdlxliff") {
         const parsed = parseSdlXliff(buffer);
         allUnits = parsed.units;
