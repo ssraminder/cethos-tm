@@ -324,8 +324,9 @@ word for word, apart from agreed migration changes (for example "tick the box"
 becoming "tap"). Plan:
 
 1. The PM attaches the paper PDF (source and/or target language) to the job as
-   a **reference file**. `src/lib/jobs/reference.ts` already exists for
-   reference material.
+   a **reference file**, stored in the job's bucket folder and listed in
+   `jobs.meta.references[]`. There is no reference-file feature yet:
+   `src/lib/jobs/reference.ts` only generates job numbers.
 2. Run it through the existing OCR path (`extractImageBuffer` in
    `image-extraction.ts`, the self-hosted service, which has no third-party AI
    and so is safe under the job's AI switch). This gives text regions with
