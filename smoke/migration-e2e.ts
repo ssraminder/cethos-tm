@@ -196,6 +196,14 @@ async function main() {
     pkg = (await getPackage(pkg.id))!;
     assert.equal(pkg.status, "done");
 
+    // A row whose tags were broken is named on the PM's page.
+    assert.ok((await packageProgress(pkg.id)).every((f) => f.tagRows.length === 0));
+    const wbdJob = (await packageProgress(pkg.id)).find((f) => f.filename.startsWith("WBD"))!.id;
+    const { data: tagged } = await sb.from("segments").select("id, seq, target_text").eq("job_id", wbdJob).like("source_text", "%{1}%").limit(1).single();
+    await sb.from("segments").update({ target_text: tagged!.target_text.replace("{2}", "") }).eq("id", tagged!.id);
+    assert.deepEqual((await packageProgress(pkg.id)).find((f) => f.id === wbdJob)!.tagRows, [tagged!.seq]);
+    await sb.from("segments").update({ target_text: tagged!.target_text }).eq("id", tagged!.id);
+
     // Finished files.
     const ex = await exportPackageZip(pkg.id);
     assert.deepEqual(ex.tagProblems, []);

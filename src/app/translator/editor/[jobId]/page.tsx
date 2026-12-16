@@ -392,7 +392,7 @@ export default async function EditorPage({
         <EditorBodyClient
           jobId={jobId}
           readOnly={readOnly}
-          showMt={isStaff}
+          showMt={isStaff && !packageId}
           sourceLangLabel={sourceLangName ?? job.source_lang}
           targetLangLabel={targetLangName ?? job.target_lang}
           sourceLangCode={job.source_lang}

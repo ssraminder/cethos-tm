@@ -390,7 +390,7 @@ export function SegmentRow({
     <div
       data-seg-id={segment.id}
       className={[
-        "grid grid-cols-[40px_36px_1fr_1fr] gap-3 px-3 py-3 border-b border-[color:var(--color-border-soft)] transition",
+        "grid grid-cols-[40px_36px_minmax(0,1fr)_minmax(0,1fr)] gap-3 px-3 py-3 border-b border-[color:var(--color-border-soft)] transition",
         active || selected ? "bg-[color:var(--color-bg-blue)]/40" : "bg-white hover:bg-[color:var(--color-slate-50)]",
         status === "translated" || status === "reviewed" ? "border-l-[3px] border-l-[color:var(--color-emerald-500)]" : "",
       ].join(" ")}
@@ -469,8 +469,6 @@ export function SegmentRow({
             </button>
           )}
         </div>
-
-        {migration && <MigrationPanel m={migration} current={target} targetLang={targetLangCode} targetRtl={targetRtl} />}
 
         {error && excluded && (
           <div className="mt-1 text-[10px] text-[color:var(--color-rose-600)] font-sans">{error}</div>
@@ -591,7 +589,7 @@ export function SegmentRow({
               {!error && savedAt && status !== "translated" && <span>Saved {savedAt}</span>}
               {!error && !savedAt && isPending && <span>Saving…</span>}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={copySourceToTarget}
@@ -643,6 +641,11 @@ export function SegmentRow({
         )}
         {comments && <RowComments segmentId={segment.id} comments={comments} />}
       </form>
+      {migration && (
+        <div className="col-start-3 col-span-2 min-w-0">
+          <MigrationPanel m={migration} current={target} targetLang={targetLangCode} targetRtl={targetRtl} />
+        </div>
+      )}
     </div>
   );
 }

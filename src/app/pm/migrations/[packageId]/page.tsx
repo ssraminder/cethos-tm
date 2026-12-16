@@ -47,6 +47,13 @@ export default async function MigrationPackagePage({ params, searchParams }: {
       />
       {sp.error && <div role="alert" className="mb-4 rounded-md border border-[color:var(--color-rose-100)] bg-[color:var(--color-rose-50)] text-[color:var(--color-rose-600)] px-3 py-2 text-sm">{sp.error}</div>}
 
+      {files.some((f) => f.tagRows.length > 0) && (
+        <div role="alert" className="mb-4 rounded-md border border-[color:var(--color-amber-100)] bg-[color:var(--color-amber-50)] text-[color:var(--color-amber-800)] px-3 py-2 text-sm">
+          <p className="font-semibold">Formatting tags do not match the English in these rows. Fix them before you send the files to the client.</p>
+          <ul className="list-disc pl-5 mt-1">{files.filter((f) => f.tagRows.length > 0).map((f) => <li key={f.id} className="break-all">{f.filename}: row{f.tagRows.length === 1 ? "" : "s"} {f.tagRows.join(", ")}</li>)}</ul>
+        </div>
+      )}
+
       {files.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
           <KpiCard label="Rows" value={sum("rows").toLocaleString()} hint={`${files.length} file${files.length === 1 ? "" : "s"}`} />

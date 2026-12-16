@@ -11,14 +11,15 @@ trust, refine what you don't, and click Deliver when the job is complete.
 1. [Signing in](#signing-in)
 2. [Inbox](#inbox)
 3. [The segment editor](#the-segment-editor)
-4. [Working through a segment](#working-through-a-segment)
-5. [TM matches](#tm-matches)
-6. [Term highlights](#term-highlights)
-7. [Machine translation](#machine-translation)
-8. [Deliver and QA review](#deliver-and-qa-review)
-9. [Concordance](#concordance)
-10. [Profile](#profile)
-11. [Common workflows](#common-workflows)
+4. [Migration packages](#migration-packages)
+5. [Working through a segment](#working-through-a-segment)
+6. [TM matches](#tm-matches)
+7. [Term highlights](#term-highlights)
+8. [Machine translation](#machine-translation)
+9. [Run QA and Deliver](#run-qa-and-deliver)
+10. [Concordance](#concordance)
+11. [Profile](#profile)
+12. [Common workflows](#common-workflows)
 
 ---
 
@@ -157,6 +158,94 @@ original formatting (paragraphs, underline, bold).
   have a TransPerfect login.
 - **Hide screen preview** (above the segment list) gives the segments the full
   width. On wide screens the TM/terms pane stays on the right.
+
+## Migration packages
+
+Some eCOA jobs arrive as a **package**: several screen files in one
+language, with a paper translation that is already validated. Your task is
+to check that each screen uses the validated wording, and to fix the rows
+that do not.
+
+### 1. Open the package
+
+![Inbox with a package](/training/translator/08-package-inbox.png)
+
+A package is one line in your inbox, with the number of files under its
+name. Click **Open package**. If you come from the vendor portal,
+**Translate Now** takes you to the same place.
+
+### 2. Read the package page
+
+![Package page](/training/translator/09-package-page.png)
+
+- **Instructions** come from your project manager. Read them first.
+- **Match reference**: rows whose text already equals the validated
+  translation.
+- **To check**: rows that need your eyes.
+- The table lists the files. Click **Open file** to work on one.
+
+### 3. Confirm the rows that match
+
+Click **Confirm matching rows**. It confirms every row that equals the
+validated translation, in all files at once. To look at them first, open a
+file and use the **All** filter.
+
+### 4. Check the other rows
+
+![Package file in the editor, To check filter](/training/translator/10-package-editor.png)
+
+Open a file and click **To check**. Under each row you see what it was
+compared with:
+
+- **Paper match**: how close the English on the screen is to the English on
+  paper.
+- **Paper English**, **Validated translation** and **Text in the file**: the
+  three texts to compare.
+- A short note saying what was changed or what to look at.
+
+The label tells you what to do:
+
+| Label | What it means | What you do |
+| --- | --- | --- |
+| **Changed from file** | The text sent in the file differed from the validated translation, or its tags were missing. It now has the validated wording. | Compare, then confirm. |
+| **Check** | There is no exact validated wording, for example because the English changed. | Read it closely, correct it, then confirm. |
+
+Extra labels such as **English changed** or **New electronic text** say why
+a row needs checking.
+
+**Use the validated wording word for word** wherever the English is the
+same, even if you would have written it differently. If you think the
+validated translation is wrong, do not change it: add a comment.
+
+Keep the tags (`{1}`, `{2}`). **Copy tags** puts back any that are missing.
+
+### 5. Comment when something is unclear
+
+Click **Comment** under the row, write your question and click **Add
+comment**. Your project manager sees it. The **Comments** filter lists
+every row that has one.
+
+### Working in Excel instead
+
+1. On the package page, click **Download Excel**.
+2. On the sheet **All rows**, change only the columns with a yellow heading:
+   **Final translation**, **Confirmed** and **Your comment**. Choose **Yes**
+   under **Confirmed** when a row is final. Do not delete rows, columns or
+   sheets.
+3. Save it, then choose it under **Upload reviewed Excel** and click
+   **Upload**.
+
+The page then says how many rows were saved, and lists any row it could not
+use and why.
+
+### 6. Deliver
+
+When every row in a file is confirmed, click **Deliver finished files** on
+the package page. You can deliver files one by one as you finish them. A
+file that still has open rows stays with you, and the page says how many
+are left.
+
+---
 
 ## Working through a segment
 

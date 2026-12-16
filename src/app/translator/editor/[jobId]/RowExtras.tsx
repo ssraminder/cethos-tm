@@ -17,7 +17,7 @@ export interface RowMigration {
 }
 export interface RowCommentView { id: string; body: string; author: string; mine: boolean; resolved: boolean; at: string }
 
-/** What the paper version says, shown under the electronic English. */
+/** What the paper version says, shown under the row. */
 export function MigrationPanel({ m, current, targetLang, targetRtl }: { m: RowMigration; current: string; targetLang: string; targetRtl: boolean }) {
   const settled = m.action === "keep" && m.flags.length === 0;
   const tone = settled
@@ -25,8 +25,10 @@ export function MigrationPanel({ m, current, targetLang, targetRtl }: { m: RowMi
     : m.action === "edit" ? "bg-[color:var(--color-amber-100)] text-[color:var(--color-amber-800)]" : "bg-[color:var(--color-bg-blue)] text-[color:var(--color-teal-700)]";
   const target = `text-xs ${targetRtl ? "text-right" : ""}`;
   const fromFile = m.prefill.trim() && m.prefill.trim() !== current.trim() ? m.prefill : "";
+  const showPaper = !!m.paper && (m.similarity ?? 0) < 100;
+  const label = "text-[10px] text-[color:var(--color-slate-500)]";
   return (
-    <div className="mt-2 font-sans whitespace-normal space-y-1.5" data-migration={m.action}>
+    <div className="font-sans whitespace-normal space-y-1.5" data-migration={m.action}>
       <div className="flex flex-wrap gap-1 text-[10px] font-semibold">
         <span className={`px-1.5 py-0.5 rounded ${tone}`}>{m.label}</span>
         {m.similarity !== null && <span className="px-1.5 py-0.5 rounded bg-[color:var(--color-slate-100)] text-[color:var(--color-slate-700)]">Paper match {Math.round(m.similarity)}%</span>}
@@ -35,9 +37,13 @@ export function MigrationPanel({ m, current, targetLang, targetRtl }: { m: RowMi
       {!settled && (
         <>
           {m.note && <p className="text-xs text-[color:var(--color-slate-600)]">{m.note}</p>}
-          {m.paper && (m.similarity ?? 0) < 100 && <div><div className="text-[10px] text-[color:var(--color-slate-500)]">Paper English</div><div className="text-xs">{m.paper}</div></div>}
-          {m.reference && <div><div className="text-[10px] text-[color:var(--color-slate-500)]">Validated translation</div><div dir={targetRtl ? "rtl" : "ltr"} lang={targetLang} className={target}>{m.reference}</div></div>}
-          {fromFile && <div><div className="text-[10px] text-[color:var(--color-slate-500)]">Text in the file</div><div dir={targetRtl ? "rtl" : "ltr"} lang={targetLang} className={target}>{fromFile}</div></div>}
+          {(showPaper || m.reference || fromFile) && (
+            <div className="grid gap-x-4 gap-y-1.5 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
+              {showPaper && <div><div className={label}>Paper English</div><div className="text-xs">{m.paper}</div></div>}
+              {m.reference && <div><div className={label}>Validated translation</div><div dir={targetRtl ? "rtl" : "ltr"} lang={targetLang} className={target}>{m.reference}</div></div>}
+              {fromFile && <div><div className={label}>Text in the file</div><div dir={targetRtl ? "rtl" : "ltr"} lang={targetLang} className={target}>{fromFile}</div></div>}
+            </div>
+          )}
         </>
       )}
     </div>

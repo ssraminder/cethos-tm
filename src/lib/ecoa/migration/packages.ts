@@ -11,6 +11,7 @@ import { exportJobAsTxlf } from "@/lib/jobs/txlf-export";
 import { recordSegmentEdit, type EditActor } from "@/lib/jobs/edit-access";
 import { generateJobReference } from "@/lib/jobs/reference";
 import { parseTxlf } from "@/lib/xliff/txlf";
+import { sameTags } from "./text";
 import { compareRows, findInconsistencies, type CompareRow, type ConsistencyItem } from "./compare";
 import { pairReferences, type RefDoc } from "./pairing";
 import { guessPaperKind, readPaperDocx, readXCompareReport, type PaperLine, type ReferenceKind, type ReportContent } from "./references";
@@ -335,6 +336,8 @@ export async function refreshConsistency(packageId: string): Promise<number> {
 export interface FileProgress {
   id: string; reference: string; filename: string; status: string; assigned_to: string | null;
   rows: number; confirmed: number; empty: number; keep: number; edit: number; review: number; flagged: number; toDraft: number; matchingOpen: number;
+  /** Rows whose formatting tags differ from the English. */
+  tagRows: number[];
   pairing: PairingNames | null;
 }
 
@@ -343,14 +346,14 @@ export async function packageProgress(packageId: string): Promise<FileProgress[]
   const { data: jobs } = await sb.from("jobs").select("id, reference, source_filename, status, assigned_to, meta").eq("package_id", packageId).order("source_filename");
   const ids = (jobs ?? []).map((j) => j.id);
   if (ids.length === 0) return [];
-  const segs = await readAll<{ id: string; job_id: string; status: string; target_text: string; target_origin: string | null; confirmed_by: string | null }>((a, b) => sb
-    .from("segments").select("id, job_id, status, target_text, target_origin, confirmed_by").in("job_id", ids).order("id").range(a, b));
+  const segs = await readAll<{ id: string; job_id: string; seq: number; source_text: string; status: string; target_text: string; target_origin: string | null; confirmed_by: string | null }>((a, b) => sb
+    .from("segments").select("id, job_id, seq, source_text, status, target_text, target_origin, confirmed_by").in("job_id", ids).order("id").range(a, b));
   const mig = new Map((await readAll<MigrationRow>((a, b) => sb
     .from("segment_migration").select("segment_id, action, flags, drafted_at, prefill_text").eq("package_id", packageId).order("segment_id").range(a, b))).map((r) => [r.segment_id, r]));
   return (jobs ?? []).map((j) => {
     const p: FileProgress = {
       id: j.id, reference: j.reference, filename: j.source_filename, status: j.status, assigned_to: j.assigned_to,
-      rows: 0, confirmed: 0, empty: 0, keep: 0, edit: 0, review: 0, flagged: 0, toDraft: 0, matchingOpen: 0,
+      rows: 0, confirmed: 0, empty: 0, keep: 0, edit: 0, review: 0, flagged: 0, toDraft: 0, matchingOpen: 0, tagRows: [],
       pairing: (j.meta as { migration?: PairingNames } | null)?.migration ?? null,
     };
     for (const s of segs) {
@@ -358,6 +361,7 @@ export async function packageProgress(packageId: string): Promise<FileProgress[]
       p.rows += 1;
       if (s.status === "translated" || s.status === "reviewed") p.confirmed += 1;
       if (!s.target_text.trim()) p.empty += 1;
+      else if (!sameTags(s.source_text, s.target_text)) p.tagRows.push(s.seq);
       const m = mig.get(s.id);
       if (!m) continue;
       p[bucket(m.action, m.flags)] += 1;
@@ -365,6 +369,7 @@ export async function packageProgress(packageId: string): Promise<FileProgress[]
       if (needsDraft(m, s)) p.toDraft += 1;
       if (m.action === "keep" && m.flags.length === 0 && s.status === "draft" && !s.target_origin) p.matchingOpen += 1;
     }
+    p.tagRows.sort((a, b) => a - b);
     return p;
   });
 }

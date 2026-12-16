@@ -187,7 +187,7 @@ export function TxlfPreviewPane({
     const pending: Record<string, string> = {};
     const onInput = (e: Event) => {
       const ta = e.target as HTMLElement | null;
-      if (!(ta instanceof HTMLTextAreaElement)) return;
+      if (!(ta instanceof HTMLTextAreaElement) || ta.name !== "target_text") return;
       const row = ta.closest<HTMLElement>("[data-seg-id]");
       const id = row?.dataset.segId;
       if (!id) return;

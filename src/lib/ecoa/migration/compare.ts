@@ -233,9 +233,9 @@ export function compareRows(input: CompareInput): CompareRow[] {
           : "Validated translation copied word for word.");
       } else {
         flags.add("tags");
+        if (pre) flags.add("not_in_reference");
         notes.push("The validated translation is known, but the formatting tags have to be placed by hand.");
       }
-      if (pre) flags.add("not_in_reference");
     } else {
       flags.add("not_in_reference");
       notes.push(haveReference
@@ -253,7 +253,8 @@ export function compareRows(input: CompareInput): CompareRow[] {
       const fixed = tagsFor(u.source, proposed, paperTarget);
       if (fixed !== null && placeholders(proposed).length === 0) {
         proposed = fixed;
-        action = "edit";
+        // A row that needs a decision still needs it; only its tags are repaired.
+        if (action === "keep") action = "edit";
         notes.push("Tags only: the formatting tags were missing and have been put back; the words are unchanged.");
       } else {
         flags.add("tags");

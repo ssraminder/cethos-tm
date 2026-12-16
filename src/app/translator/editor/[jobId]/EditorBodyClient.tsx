@@ -158,7 +158,7 @@ export function EditorBodyClient({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-[40px_36px_1fr_1fr] gap-3 px-3 py-2 bg-[color:var(--color-slate-50)] text-[10px] uppercase font-bold tracking-wide text-[color:var(--color-slate-500)] sticky top-0 z-10 border-b border-[color:var(--color-border)]">
+              <div className="grid grid-cols-[40px_36px_minmax(0,1fr)_minmax(0,1fr)] gap-3 px-3 py-2 bg-[color:var(--color-slate-50)] text-[10px] uppercase font-bold tracking-wide text-[color:var(--color-slate-500)] sticky top-0 z-10 border-b border-[color:var(--color-border)]">
                 <div>#</div>
                 <div></div>
                 <div>{sourceLangLabel}</div>

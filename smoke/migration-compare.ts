@@ -23,6 +23,13 @@ assert.equal(b[1].action, "review", "one translation under two different English
 assert.equal(b[2].action, "keep");
 assert.deepEqual(b[2].flags, ["check_row"]);
 
+// The English changed and the tags were lost: the tags come back, the decision stays open.
+const d = compareRows({ units: [u(1, "{1}Select one answer.{2}", "teen char")], paperSource: EN, paperTarget: XX });
+assert.equal(d[0].proposed, "{1}teen char{2}");
+assert.equal(d[0].action, "review");
+assert.ok(d[0].flags.includes("source_changed"));
+assert.ok(!a[1].flags.includes("not_in_reference"), "replaced with the validated wording, so no longer flagged");
+
 // Nothing to compare with.
 const c = compareRows({ units: [u(1, "No pain", "ek")], paperSource: [], paperTarget: [] });
 assert.equal(c[0].similarity, null);
