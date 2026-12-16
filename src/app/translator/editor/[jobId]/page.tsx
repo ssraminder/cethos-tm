@@ -17,7 +17,7 @@ import { jobEditAccess } from "@/lib/jobs/edit-access";
 import { buildTxlfPreview, tagDisplayHtml, type TxlfPreviewModel } from "@/lib/ecoa/txlf-preview";
 import type { PreviewSegment } from "./TxlfPreviewPane";
 import type { InlineTag } from "@/lib/xliff/tags";
-import { ACTION_LABELS, FLAG_LABELS, commentsForJobs } from "@/lib/ecoa/migration/review";
+import { FLAG_LABELS, commentsForJobs, rowLabel } from "@/lib/ecoa/migration/review";
 import type { RowMigration } from "./RowExtras";
 import { packageJobs } from "@/lib/ecoa/migration/packages";
 
@@ -90,7 +90,7 @@ export default async function EditorPage({
       supabase.from("jobs").select("id").eq("package_id", packageId).or(`assigned_to.eq.${me.id},reviewer_id.eq.${me.id}`),
     ]);
     migrationById = Object.fromEntries((mig ?? []).map((m) => [m.segment_id, {
-      action: m.action, label: ACTION_LABELS[m.action] ?? m.action, flags: (m.flags as string[]).map((f) => FLAG_LABELS[f] ?? f),
+      action: m.action, label: rowLabel(m.action, m.flags as string[]), flags: (m.flags as string[]).map((f) => FLAG_LABELS[f] ?? f),
       similarity: m.similarity === null ? null : Number(m.similarity), paper: m.paper_source, tracked: m.tracked_changes,
       reference: m.reference_text, prefill: m.prefill_text, note: [m.note, m.consistency].filter(Boolean).join(" "),
     } satisfies RowMigration]));
@@ -103,9 +103,9 @@ export default async function EditorPage({
     if (!migrationById) return true;
     const m = migrationById[s.id];
     switch (sp.filter) {
-      case "todo": return isOpen(s) && m?.action !== "keep";
+      case "todo": return isOpen(s) && !(m?.action === "keep" && m.flags.length === 0);
       case "changed": return !!m && s.target_text.trim() !== m.prefill.trim();
-      case "flagged": return !!m && m.action !== "keep" && m.flags.length > 0;
+      case "flagged": return !!m && m.flags.length > 0;
       case "comments": return (comments.get(s.id) ?? []).some((c: { resolved: boolean }) => !c.resolved);
       default: return true;
     }

@@ -7,7 +7,7 @@ import { readAll } from "@/lib/supabase/read-all";
 import { isStaffRole, jobEditAccess, type EditActor } from "@/lib/jobs/edit-access";
 import { finalizeDelivery } from "@/lib/qa/deliver";
 import { sameTags } from "./text";
-import { getPackage, type PackageRow } from "./packages";
+import { bucket, getPackage, type PackageRow } from "./packages";
 
 /** Wording shown to linguists and in the Excel file. */
 export const FLAG_LABELS: Record<string, string> = {
@@ -15,6 +15,7 @@ export const FLAG_LABELS: Record<string, string> = {
   source_changed: "English changed",
   new_text: "New electronic text",
   not_in_reference: "Not in validated document",
+  check_row: "Check it is the right row",
   tags: "Check tags",
   consistency: "Translated differently elsewhere",
   query: "Question for PM",
@@ -24,6 +25,8 @@ export const ACTION_LABELS: Record<string, string> = {
   edit: "Changed from file",
   review: "Check",
 };
+
+export const rowLabel = (action: string, flags: string[]) => ACTION_LABELS[bucket(action, flags)];
 
 export interface PackageAccess { pkg: PackageRow; staff: boolean; jobIds: string[] }
 

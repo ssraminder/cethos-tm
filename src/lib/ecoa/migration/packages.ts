@@ -190,6 +190,10 @@ export async function loadReferences(packageId: string): Promise<RefDoc[]> {
 }
 
 export interface PairingNames { report: string | null; paper_source: string[]; paper_target: string[] }
+/** Which pile a row counts in. Validated wording that may sit on the wrong row still needs a look. */
+export const bucket = (action: string, flags: string[]): "keep" | "edit" | "review" =>
+  action === "keep" ? (flags.length === 0 ? "keep" : "review") : action === "edit" ? "edit" : "review";
+
 export interface CompareSummary { files: number; rows: number; keep: number; edit: number; review: number; flagged: number }
 
 const chunks = <T,>(a: T[], n: number): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
@@ -249,8 +253,8 @@ export async function comparePackage(packageId: string, actor: EditActor): Promi
         drafted_at: drafted ? before!.drafted_at : null, draft_text: drafted ? before!.draft_text : null, updated_at: new Date().toISOString(),
       });
       summary.rows += 1;
-      summary[r.action] += 1;
-      if (r.flags.length > 0 && r.action !== "keep") summary.flagged += 1;
+      summary[bucket(r.action, r.flags)] += 1;
+      if (r.flags.length > 0) summary.flagged += 1;
     });
 
     for (const part of chunks(upserts, 500)) {
@@ -341,8 +345,8 @@ export async function packageProgress(packageId: string): Promise<FileProgress[]
       if (!s.target_text.trim()) p.empty += 1;
       const m = mig.get(s.id);
       if (!m) continue;
-      p[m.action as "keep" | "edit" | "review"] += 1;
-      if (m.flags.length > 0 && m.action !== "keep") p.flagged += 1;
+      p[bucket(m.action, m.flags)] += 1;
+      if (m.flags.length > 0) p.flagged += 1;
       if (needsDraft(m, s)) p.toDraft += 1;
       if (m.action === "keep" && m.flags.length === 0 && s.status === "draft" && !s.target_origin) p.matchingOpen += 1;
     }

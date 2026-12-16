@@ -209,12 +209,13 @@ async function main() {
 
     // Sent by the portal in one call; repeating the call adds nothing.
     const sent = {
-      name: "Sample sent by the portal", external_ref: `${PREFIX}API-${Date.now()}`, source_lang: "en-US", target_lang: "mr-IN",
+      name: "Sample sent by the portal", external_ref: `${PREFIX}API-${Date.now()}`, source_lang: "en", target_lang: "mr",
       third_party_ai_allowed: false, files: files.map((f) => ({ filename: f.name, b64: f.buffer.toString("base64") })),
     };
     const first = await ingestPackage(sent, { id: crypto.randomUUID(), created_by: me.id });
     try {
       assert.equal(first.status, 201);
+      assert.equal(first.body.target_lang, "mr-IN", "the files' own language is used");
       assert.equal((first.body.jobs as unknown[]).length, 2);
       assert.deepEqual(first.body.summary, summary, "compared on arrival, same result");
       const second = await ingestPackage(sent, { id: crypto.randomUUID(), created_by: me.id });

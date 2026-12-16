@@ -21,6 +21,7 @@ export type MigrationFlag =
   | "source_changed"    // electronic English differs from paper
   | "new_text"          // not in the paper version
   | "not_in_reference"  // translation that came with the file is not the validated one
+  | "check_row"         // validated wording, but maybe another row's
   | "tags"              // tag problem
   | "consistency"       // same English, different translation elsewhere
   | "query";            // a question for the PM
@@ -163,6 +164,13 @@ export function compareRows(input: CompareInput): CompareRow[] {
   const pairTargets = new Set(cands.map((c) => norm(c.target)).filter(Boolean));
   let cursor = 0;
 
+  // One translation under two different English texts: at most one of them can be right.
+  const usedFor = new Map<string, Set<string>>();
+  for (const u of units) {
+    const t = norm(u.prefill);
+    if (t) usedFor.set(t, (usedFor.get(t) ?? new Set()).add(norm(u.source)));
+  }
+
   return units.map((u) => {
     const src = norm(u.source);
     const pre = norm(u.prefill);
@@ -208,7 +216,13 @@ export function compareRows(input: CompareInput): CompareRow[] {
       notes.push("The electronic English differs from the paper English. Adapt the validated translation only where the English changed.");
     } else if (inRef && (!exactRef || norm(reference).includes(pre))) {
       action = "keep";
-      notes.push("Matches the validated translation exactly.");
+      if (exactRef) {
+        notes.push("Matches the validated translation exactly.");
+      } else {
+        // The wording is validated, but which English sentence it belongs to is not proven.
+        flags.add("check_row");
+        notes.push("This wording is in the validated document. Check that it belongs to this English sentence.");
+      }
     } else if (exactRef) {
       const withTags = tagsFor(u.source, reference, paperTarget);
       if (withTags !== null) {
@@ -227,6 +241,11 @@ export function compareRows(input: CompareInput): CompareRow[] {
       notes.push(haveReference
         ? "The English matches the paper version, but this translation was not found in the validated document."
         : "The English matches the paper version. There is no validated translation in this package to check against.");
+    }
+
+    if (action === "keep" && !exactRef && (usedFor.get(pre)?.size ?? 0) > 1) {
+      action = "review";
+      notes.push("The same translation is also used for different English in this file, so one of the rows is probably wrong.");
     }
 
     // Formatting tags the file's own translation had dropped or changed.

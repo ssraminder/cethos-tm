@@ -10,8 +10,8 @@ import type { EditActor } from "@/lib/jobs/edit-access";
 import { saveSegmentText } from "@/lib/jobs/save-segment";
 import { cellText } from "./references";
 import { placeholders, sameTags } from "./text";
-import { ACTION_LABELS, FLAG_LABELS, addComment, commentsForJobs, type PackageAccess } from "./review";
-import { refreshConsistency } from "./packages";
+import { ACTION_LABELS, FLAG_LABELS, addComment, commentsForJobs, rowLabel, type PackageAccess } from "./review";
+import { bucket, refreshConsistency } from "./packages";
 
 const COLS = [
   { key: "file", header: "File", width: 30 },
@@ -46,8 +46,8 @@ const HELP: Array<[string, boolean]> = [
   ["", false],
   ["How to work", true],
   ["1. On the sheet 'All rows', change only the yellow-headed columns: Final translation, Confirmed and Your comment.", false],
-  ["2. 'Matches reference' rows are word for word the validated translation. Leave the wording as it is.", false],
-  ["3. 'Check' rows need your decision: the English changed, the text is new, or the wording was not found in the validated document. Read Notes first.", false],
+  ["2. 'Matches reference' rows are word for word the validated translation. Leave the wording as it is, but still read the row.", false],
+  ["3. 'Check' rows need your decision: the English changed, the text is new, or it is not certain that the wording belongs to this row. Read Notes first.", false],
   ["4. 'Changed from file' rows were corrected to the validated wording or had formatting tags put back. Check them.", false],
   ["5. Tags such as {1} and {2} stand for formatting. Every tag in the English must appear exactly once in the translation, around the same words.", false],
   ["6. Choose Yes in Confirmed when a row is final. Rows left blank stay open.", false],
@@ -108,19 +108,20 @@ export async function exportWorkbook(access: PackageAccess, meId: string): Promi
     const row = ws.addRow({
       file: fileOf.get(s.job_id), row: s.seq, source: s.source_text, paper: m?.paper_source ?? "",
       similarity: m?.similarity == null ? "" : Number(m.similarity), tracked: m?.tracked_changes ?? "", reference: m?.reference_text ?? "",
-      prefill: m?.prefill_text ?? "", final: s.target_text, changed: changed ? "Yes" : "", todo: m ? ACTION_LABELS[m.action] : "Check",
+      prefill: m?.prefill_text ?? "", final: s.target_text, changed: changed ? "Yes" : "", todo: m ? rowLabel(m.action, m.flags) : "Check",
       flags: (m?.flags ?? []).map((f) => FLAG_LABELS[f] ?? f).join(", "), note: [m?.note, m?.consistency].filter(Boolean).join(" "),
       earlier: (comments.get(s.id) ?? []).map((c) => `${c.author}: ${c.body}`).join("\n"),
       confirmed: confirmed ? "Yes" : "", comment: "", id: s.id, sent: s.target_text,
     } satisfies Record<Key, string | number | undefined>);
     row.eachCell({ includeEmpty: true }, (c) => { c.alignment = { wrapText: true, vertical: "top" }; });
-    const tint = m?.action === "keep" ? null : m?.action === "edit" ? "FFFFF2CC" : "FFDDEBF7";
+    const pile = m ? bucket(m.action, m.flags) : "review";
+    const tint = pile === "keep" ? null : pile === "edit" ? "FFFFF2CC" : "FFDDEBF7";
     if (tint) row.getCell(colNo("todo")).fill = solid(tint);
     if (changed) row.getCell(colNo("final")).fill = solid("FFFFF2CC");
     row.getCell(colNo("confirmed")).dataValidation = { type: "list", allowBlank: true, formulae: ['"Yes"'] };
     const t = tally.get(s.job_id) ?? { rows: 0, keep: 0, edit: 0, review: 0, confirmed: 0 };
     t.rows += 1;
-    t[(m?.action ?? "review") as "keep" | "edit" | "review"] += 1;
+    t[pile] += 1;
     if (confirmed) t.confirmed += 1;
     tally.set(s.job_id, t);
   }

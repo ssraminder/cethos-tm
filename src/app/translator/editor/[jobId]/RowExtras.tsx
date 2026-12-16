@@ -19,7 +19,8 @@ export interface RowCommentView { id: string; body: string; author: string; mine
 
 /** What the paper version says, shown under the electronic English. */
 export function MigrationPanel({ m, current, targetLang, targetRtl }: { m: RowMigration; current: string; targetLang: string; targetRtl: boolean }) {
-  const tone = m.action === "keep"
+  const settled = m.action === "keep" && m.flags.length === 0;
+  const tone = settled
     ? "bg-[color:var(--color-emerald-50)] text-[color:var(--color-emerald-700)]"
     : m.action === "edit" ? "bg-[color:var(--color-amber-100)] text-[color:var(--color-amber-800)]" : "bg-[color:var(--color-bg-blue)] text-[color:var(--color-teal-700)]";
   const target = `text-xs ${targetRtl ? "text-right" : ""}`;
@@ -31,7 +32,7 @@ export function MigrationPanel({ m, current, targetLang, targetRtl }: { m: RowMi
         {m.similarity !== null && <span className="px-1.5 py-0.5 rounded bg-[color:var(--color-slate-100)] text-[color:var(--color-slate-700)]">Paper match {Math.round(m.similarity)}%</span>}
         {m.flags.map((f) => <span key={f} className="px-1.5 py-0.5 rounded border border-[color:var(--color-slate-300)] text-[color:var(--color-slate-700)]">{f}</span>)}
       </div>
-      {m.action !== "keep" && (
+      {!settled && (
         <>
           {m.note && <p className="text-xs text-[color:var(--color-slate-600)]">{m.note}</p>}
           {m.paper && (m.similarity ?? 0) < 100 && <div><div className="text-[10px] text-[color:var(--color-slate-500)]">Paper English</div><div className="text-xs">{m.paper}</div></div>}
