@@ -162,3 +162,34 @@ export function compareTagSets(sourceText: string, targetText: string): {
   const extra = [...tgt].filter((x) => !src.has(x));
   return { missing_in_target: missing.sort((a, b) => a - b), extra_in_target: extra.sort((a, b) => a - b) };
 }
+
+const xmlId = (xml: string) => xml.match(/^<\/?[\w:-]+\b[^>]*?\bid\s*=\s*["']([^"']+)["']/)?.[1] ?? null;
+
+/**
+ * Number a target's placeholders the way its source numbers them. Both sides
+ * are numbered in reading order when extracted, so a target that moved or
+ * dropped a tag would otherwise point {2} at a different tag than the source
+ * does. Tags are paired by their XML id (and kind), then by identical XML;
+ * one the source does not have becomes {tN}, so it is visible and is never
+ * silently replaced by a source tag.
+ */
+export function renumberTargetTags(targetText: string, targetTags: InlineTag[], sourceTags: InlineTag[]): string {
+  if (targetTags.length === 0) return targetText;
+  const free = [...sourceTags];
+  const map = new Map<number, string>();
+  const take = (t: InlineTag, same: (s: InlineTag) => boolean) => {
+    const at = free.findIndex(same);
+    if (at < 0) return false;
+    map.set(t.id, `{${free[at].id}}`);
+    free.splice(at, 1);
+    return true;
+  };
+  for (const t of targetTags) take(t, (s) => s.original_xml === t.original_xml);
+  for (const t of targetTags) {
+    if (map.has(t.id)) continue;
+    const id = xmlId(t.original_xml);
+    if (id !== null && take(t, (s) => s.kind === t.kind && xmlId(s.original_xml) === id)) continue;
+    map.set(t.id, `{t${t.id}}`);
+  }
+  return targetText.replace(/\{(\d+)\}/g, (m, n) => map.get(Number(n)) ?? m);
+}

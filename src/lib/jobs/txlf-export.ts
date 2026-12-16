@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/server";
+import { readAll } from "@/lib/supabase/read-all";
 import { spliceTxlf, type TxlfSegment } from "@/lib/xliff/txlf";
 import type { InlineTag } from "@/lib/xliff/tags";
 
@@ -28,14 +29,15 @@ export async function exportJobAsTxlf(jobId: string): Promise<
   if (dlErr || !file) return { error: `Could not read the original file: ${dlErr?.message ?? "missing"}` };
   const originalXml = Buffer.from(await file.arrayBuffer()).toString("utf8");
 
-  const { data: segs } = await supabase
+  const segs = await readAll<{ seq: number; target_text: string; status: string; meta: { tags?: unknown } | null }>((from, to) => supabase
     .from("segments")
     .select("seq, target_text, status, meta")
     .eq("job_id", jobId)
-    .order("seq", { ascending: true });
+    .order("seq", { ascending: true })
+    .range(from, to));
 
   const bySeq = new Map<number, TxlfSegment>();
-  for (const s of (segs ?? []) as Array<{ seq: number; target_text: string; status: string; meta: { tags?: unknown } | null }>) {
+  for (const s of segs) {
     const tags = Array.isArray(s.meta?.tags) ? (s.meta!.tags as InlineTag[]) : null;
     bySeq.set(s.seq, { target_text: s.target_text, status: s.status, tags });
   }

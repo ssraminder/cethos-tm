@@ -22,6 +22,7 @@
 
 import { getServiceClient } from "@/lib/supabase/server";
 import { runQaForJob } from "./run";
+import { sameTags } from "@/lib/ecoa/migration/text";
 import { runOpusQa, mapOpusSeverity, type OpusFinding } from "./opus";
 import { recordTestSubmissionWithVendorPortal } from "./record-test-submission";
 import { isThirdPartyAiAllowed, auditThirdPartyAiCall } from "@/lib/ai-policy";
@@ -53,7 +54,7 @@ async function loadJob(jobId: string) {
   const supabase = await getServiceClient();
   const { data: job } = await supabase
     .from("jobs")
-    .select("id, status, source_lang, target_lang, job_class, qa_enabled, assigned_to, external_ref")
+    .select("id, status, source_lang, target_lang, job_class, qa_enabled, assigned_to, external_ref, package_id")
     .eq("id", jobId)
     .maybeSingle();
   return { supabase, job };
@@ -146,6 +147,16 @@ export async function finalizeDelivery(jobId: string, userId: string): Promise<D
   const blocker = await assertAllConfirmed(jobId);
   if (blocker) return { ok: false, error: blocker };
 
+  // Files in a migration package go back into the client's system, which
+  // refuses a row whose formatting tags differ from the source.
+  if (job.package_id) {
+    const { data: rows } = await supabase.from("segments").select("seq, source_text, target_text").eq("job_id", jobId).order("seq");
+    const bad = (rows ?? []).filter((r) => !sameTags(r.source_text, r.target_text ?? "")).map((r) => r.seq);
+    if (bad.length > 0) {
+      return { ok: false, error: `The formatting tags do not match the English in row${bad.length === 1 ? "" : "s"} ${bad.slice(0, 10).join(", ")}${bad.length > 10 ? "…" : ""}` };
+    }
+  }
+
   // Test jobs short-circuit to submitted, then notify the vendor portal so
   // it can flip cvp_test_submissions / combinations and trigger AI grading.
   // Vendor-portal callback is best-effort — TM-side state is the source of
@@ -187,6 +198,11 @@ export async function finalizeDelivery(jobId: string, userId: string): Promise<D
   }
 
   await supabase.from("jobs").update({ status: "delivered" }).eq("id", jobId);
+  if (job.package_id) {
+    const { count } = await supabase.from("jobs").select("id", { count: "exact", head: true })
+      .eq("package_id", job.package_id).not("status", "in", "(delivered,approved,closed,cancelled)");
+    if (count === 0) await supabase.from("migration_packages").update({ status: "done", updated_at: new Date().toISOString() }).eq("id", job.package_id);
+  }
   return { ok: true, status: "delivered", job_class: "production" };
 }
 

@@ -8,6 +8,7 @@ import type { TmMatch } from "@/lib/tm/match";
 import type { TermHit } from "@/lib/termbase/hits";
 import type { MtSuggestion } from "@/lib/mt";
 import { TM_INSERT_EVENT } from "./RightAside";
+import { MigrationPanel, RowComments, type RowCommentView, type RowMigration } from "./RowExtras";
 
 interface Segment {
   id: string;
@@ -23,6 +24,8 @@ interface Segment {
     | "tm"
     | "tm_edited"
     | "copied_source"
+    | "prepared"
+    | "prepared_edited"
     | null;
 }
 
@@ -55,6 +58,16 @@ const originBadge: Partial<
     label: "copied source",
     className: "bg-[color:var(--color-slate-200)] text-[color:var(--color-slate-700)]",
     title: "Source copied verbatim into target",
+  },
+  prepared: {
+    label: "Prepared draft",
+    className: "bg-[color:var(--color-amber-100)] text-[color:var(--color-amber-800)]",
+    title: "Prepared for you to check. It is not final until you confirm it.",
+  },
+  prepared_edited: {
+    label: "Draft, edited",
+    className: "bg-[color:var(--color-slate-100)] text-[color:var(--color-slate-700)]",
+    title: "Started from a prepared draft, then edited",
   },
 };
 
@@ -173,6 +186,8 @@ export function SegmentRow({
   selected,
   onActivate,
   imageField,
+  migration,
+  comments,
 }: {
   segment: Segment;
   readOnly: boolean;
@@ -205,6 +220,10 @@ export function SegmentRow({
    * print): not translated, skipped by QA, left out of the certified copy.
    */
   imageField?: { excluded: boolean } | null;
+  /** Set for rows of a migration package: the paper text and what the check found. */
+  migration?: RowMigration | null;
+  /** Row comments; undefined hides them. */
+  comments?: RowCommentView[];
 }) {
   const router = useRouter();
   const [bgPending, startBg] = useTransition();
@@ -244,6 +263,8 @@ export function SegmentRow({
 
   function deriveOriginAfterEdit(value: string): Origin {
     if (pristine && value === pristine.text) return pristine.origin;
+    if (value === segment.target_text && segment.target_origin) return segment.target_origin;
+    if (origin === "prepared" || origin === "prepared_edited") return "prepared_edited";
     if (origin === "mt" || origin === "mt_edited") return "mt_edited";
     if (origin === "tm" || origin === "tm_edited") return "tm_edited";
     return "human";
@@ -449,6 +470,8 @@ export function SegmentRow({
           )}
         </div>
 
+        {migration && <MigrationPanel m={migration} current={target} targetLang={targetLangCode} targetRtl={targetRtl} />}
+
         {error && excluded && (
           <div className="mt-1 text-[10px] text-[color:var(--color-rose-600)] font-sans">{error}</div>
         )}
@@ -513,17 +536,8 @@ export function SegmentRow({
         <input
           type="hidden"
           name="origin"
-          value={
-            target.trim().length === 0
-              ? ""
-              : (pristine && target === pristine.text)
-              ? pristine.origin
-              : (origin === "mt" || origin === "mt_edited")
-              ? "mt_edited"
-              : (origin === "tm" || origin === "tm_edited")
-              ? "tm_edited"
-              : "human"
-          }
+          // Empty = leave the stored origin alone (text that came with the file).
+          value={target.trim().length === 0 ? "" : origin ?? ""}
         />
         <textarea
           name="target_text"
@@ -627,6 +641,7 @@ export function SegmentRow({
             </div>
           </div>
         )}
+        {comments && <RowComments segmentId={segment.id} comments={comments} />}
       </form>
     </div>
   );

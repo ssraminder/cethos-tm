@@ -8,5 +8,6 @@ const RTL_CODES = new Set<string>([
 export function isRtlCode(code: string | null | undefined): boolean {
   if (!code) return false;
   if (RTL_CODES.has(code)) return true;
-  return code.startsWith("ar-");
+  // Country variants (ur-PK, fa-IR, he-IL, ar-AE) read like their base language.
+  return RTL_CODES.has(code.split("-")[0]);
 }

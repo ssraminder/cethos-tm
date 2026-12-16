@@ -7,6 +7,7 @@ import { ImagePane, type ImagePageView, type ImageRegionView } from "./ImagePane
 import { TxlfPreviewPane, type PreviewSegment } from "./TxlfPreviewPane";
 import type { TxlfPreviewModel } from "@/lib/ecoa/txlf-preview";
 import type { TmMatch } from "@/lib/tm/match";
+import type { RowCommentView, RowMigration } from "./RowExtras";
 import type { TermHit } from "@/lib/termbase/hits";
 
 /**
@@ -31,6 +32,8 @@ export interface SegmentForClient {
     | "tm"
     | "tm_edited"
     | "copied_source"
+    | "prepared"
+    | "prepared_edited"
     | null;
 }
 
@@ -51,6 +54,8 @@ export function EditorBodyClient({
   targetLangCode,
   sourceRtl,
   targetRtl,
+  migrationById,
+  commentsById,
 }: {
   jobId: string;
   readOnly: boolean;
@@ -71,6 +76,9 @@ export function EditorBodyClient({
   targetLangCode: string;
   sourceRtl: boolean;
   targetRtl: boolean;
+  /** Set for files in a migration package. */
+  migrationById?: Record<string, RowMigration> | null;
+  commentsById?: Record<string, RowCommentView[]> | null;
 }) {
   const [active, setActive] = useState<{ id: string; source_text: string } | null>(
     null,
@@ -175,6 +183,8 @@ export function EditorBodyClient({
                   targetRtl={targetRtl}
                   selected={(isImageJob || previewOpen) && active?.id === s.id}
                   onActivate={(seg) => setActive(seg)}
+                  migration={migrationById?.[s.id] ?? null}
+                  comments={commentsById ? commentsById[s.id] ?? [] : undefined}
                   imageField={isImageJob && excludedById.has(s.id) ? { excluded: excludedById.get(s.id)! } : null}
                 />
               ))}

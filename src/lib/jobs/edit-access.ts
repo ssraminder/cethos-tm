@@ -52,7 +52,11 @@ export type SegmentEditAction =
   | "include"
   | "correct_source"
   | "illegible"
-  | "qa_edit";
+  | "qa_edit"
+  /** Text put in by the migration check or its draft, before a person has seen it. */
+  | "prepare"
+  /** Brought back from the Excel review workbook. */
+  | "import";
 
 export type SegmentSnapshot = {
   source_text?: string | null;
