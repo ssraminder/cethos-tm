@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 import { SegmentRow, type QaFindingDisplay } from "./SegmentRow";
 import { RightAside } from "./RightAside";
 import { ImagePane, type ImagePageView, type ImageRegionView } from "./ImagePane";
+import { TxlfPreviewPane, type PreviewSegment } from "./TxlfPreviewPane";
+import type { TxlfPreviewModel } from "@/lib/ecoa/txlf-preview";
 import type { TmMatch } from "@/lib/tm/match";
 import type { TermHit } from "@/lib/termbase/hits";
 
@@ -38,6 +40,7 @@ export function EditorBodyClient({
   showMt,
   segments,
   image,
+  txlfPreview,
   highlightedSourceById,
   topMatchById,
   termHitsById,
@@ -55,6 +58,8 @@ export function EditorBodyClient({
   segments: SegmentForClient[];
   /** Set for image jobs: page images and one region per segment. */
   image?: { pages: ImagePageView[]; regions: ImageRegionView[]; comments: string; canComment: boolean } | null;
+  /** Set for GlobalLink .txlf jobs: the screen-file preview and every segment's text. */
+  txlfPreview?: { model: TxlfPreviewModel; segments: PreviewSegment[] } | null;
   // Maps from segment_id to the per-segment data the row needs.
   highlightedSourceById: Record<string, ReactNode>;
   topMatchById: Record<string, TmMatch | null>;
@@ -74,6 +79,9 @@ export function EditorBodyClient({
   const activeTermHits: TermHit[] = active ? termHitsById[active.id] ?? [] : [];
 
   const isImageJob = !!image && image.pages.length > 0;
+  const hasTxlfPreview = !isImageJob && !!txlfPreview && txlfPreview.model.entries.length > 0;
+  const [showPreview, setShowPreview] = useState(true);
+  const previewOpen = hasTxlfPreview && showPreview;
   const excludedById = new Map<string, boolean>(
     (image?.regions ?? []).map((r) => [r.segmentId, !!r.excluded]),
   );
@@ -81,7 +89,8 @@ export function EditorBodyClient({
   // Picking a region on the page selects its row: focus the row's target box
   // (which also fires the row's own onActivate) and bring it into view.
   const pickSegment = (segmentId: string) => {
-    const seg = segments.find((s) => s.id === segmentId);
+    const seg = segments.find((s) => s.id === segmentId)
+      ?? txlfPreview?.segments.filter((s) => s.id === segmentId).map((s) => ({ id: s.id, source_text: s.source }))[0];
     if (seg) setActive({ id: seg.id, source_text: seg.source_text });
     const row = document.querySelector<HTMLElement>(`[data-seg-id="${segmentId}"]`);
     if (!row) return;
@@ -93,9 +102,23 @@ export function EditorBodyClient({
     <div
       className={[
         "grid grid-cols-1 h-full min-h-0",
-        isImageJob ? "lg:grid-cols-[minmax(360px,44%)_1fr]" : "lg:grid-cols-[1fr_360px]",
+        isImageJob
+          ? "lg:grid-cols-[minmax(360px,44%)_1fr]"
+          : previewOpen
+            ? "lg:grid-cols-[minmax(340px,42%)_1fr] xl:grid-cols-[minmax(360px,40%)_1fr_340px]"
+            : "lg:grid-cols-[1fr_360px]",
       ].join(" ")}
     >
+      {previewOpen && (
+        <TxlfPreviewPane
+          model={txlfPreview!.model}
+          segments={txlfPreview!.segments}
+          activeSegmentId={active?.id ?? null}
+          sourceLangLabel={sourceLangLabel}
+          targetLangLabel={targetLangLabel}
+          onPick={pickSegment}
+        />
+      )}
       {isImageJob && (
         <ImagePane
           pages={image!.pages}
@@ -109,6 +132,17 @@ export function EditorBodyClient({
         />
       )}
       <div className="flex flex-col min-h-0 overflow-hidden border-r border-[color:var(--color-border)]">
+        {hasTxlfPreview && (
+          <div className="flex justify-end px-3 py-1 border-b border-[color:var(--color-border)] bg-white">
+            <button
+              type="button"
+              onClick={() => setShowPreview((v) => !v)}
+              className="text-xs font-semibold text-[color:var(--color-slate-600)] hover:underline"
+            >
+              {showPreview ? "Hide screen preview" : "Show screen preview"}
+            </button>
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto">
           {segments.length === 0 ? (
             <div className="p-12 text-center text-sm text-[color:var(--color-slate-500)]">
@@ -139,7 +173,7 @@ export function EditorBodyClient({
                   targetLangCode={targetLangCode}
                   sourceRtl={sourceRtl}
                   targetRtl={targetRtl}
-                  selected={isImageJob && active?.id === s.id}
+                  selected={(isImageJob || previewOpen) && active?.id === s.id}
                   onActivate={(seg) => setActive(seg)}
                   imageField={isImageJob && excludedById.has(s.id) ? { excluded: excludedById.get(s.id)! } : null}
                 />
@@ -149,6 +183,7 @@ export function EditorBodyClient({
         </div>
       </div>
       {!isImageJob && (
+      <div className={previewOpen ? "hidden xl:contents" : "contents"}>
       <RightAside
         jobId={jobId}
         readOnly={readOnly}
@@ -162,6 +197,7 @@ export function EditorBodyClient({
         sourceRtl={sourceRtl}
         targetRtl={targetRtl}
       />
+      </div>
       )}
     </div>
   );

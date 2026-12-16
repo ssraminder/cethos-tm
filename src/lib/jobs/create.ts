@@ -256,6 +256,10 @@ export async function createJobFromBuffer(input: CreateJobInput): Promise<Create
     })
     .select("id, reference")
     .single();
+  if (jobErr && /_(source|target)_lang_fkey/.test(jobErr.message)) {
+    const code = /_source_lang_fkey/.test(jobErr.message) ? actualSource : actualTarget;
+    throw new Error(`The language "${code}" is not set up in Cethos CAT yet. Ask an admin to add it to the language list, then try again.`);
+  }
   if (jobErr || !job) throw new Error(`Job insert failed: ${jobErr?.message ?? "unknown"}`);
 
   const jobId = job.id;
