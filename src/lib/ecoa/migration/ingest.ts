@@ -5,11 +5,13 @@ import { audit } from "@/lib/auth/audit";
 import { defaultThirdPartyAiForClient } from "@/lib/ai-policy";
 import { getServiceClient } from "@/lib/supabase/server";
 import { parseTxlf } from "@/lib/xliff/txlf";
-import { addPackageFile, comparePackage, createPackage, packageJobs, type AddedFile } from "./packages";
+import { addPackageFile, assignPackage, comparePackage, createPackage, getPackage, packageJobs, type AddedFile } from "./packages";
 
 export const IngestSchema = z.object({
   name: z.string().trim().min(1).max(200),
   external_ref: z.string().min(1).max(128),
+  /** The portal's workflow step. Several steps of one order can share a package. */
+  step_id: z.string().uuid().optional(),
   source_lang: z.string().min(2).max(10),
   target_lang: z.string().min(2).max(10),
   client_external_ref: z.string().max(128).optional(),
@@ -69,7 +71,7 @@ export async function ingestPackage(p: IngestInput, key: IngestKey): Promise<{ s
   }
   let assignee: string | null = null;
   if (p.assigned_to_email) {
-    const { data } = await sb.from("profiles").select("id").ilike("email", p.assigned_to_email).maybeSingle();
+    const { data } = await sb.from("profiles").select("id").ilike("email", p.assigned_to_email.replace(/[%_\\]/g, "\\$&")).maybeSingle();
     assignee = data?.id ?? null;
   }
   const createdBy = key.created_by ?? assignee;
@@ -97,14 +99,31 @@ export async function ingestPackage(p: IngestInput, key: IngestKey): Promise<{ s
   if (jobs.length === 0) {
     return { status: 422, body: { error: "No .txlf file could be read", package_id: pkg.id, files: results } };
   }
+  const meta = (pkg.meta ?? {}) as { step_ids?: string[] };
+  const steps = new Set(meta.step_ids ?? []);
+  const changes: Record<string, unknown> = {};
+  if (p.step_id && !steps.has(p.step_id)) changes.meta = { ...meta, step_ids: [...steps, p.step_id] };
+  // A later call may turn outside AI off, never on.
+  if (p.third_party_ai_allowed === false && pkg.third_party_ai_allowed) {
+    changes.third_party_ai_allowed = false;
+    await sb.from("jobs").update({ third_party_ai_allowed: false }).eq("package_id", pkg.id);
+  }
+  if (Object.keys(changes).length > 0) {
+    const { error } = await sb.from("migration_packages").update(changes).eq("id", pkg.id);
+    if (error) throw new Error(`Could not update the package: ${error.message}`);
+  }
+
   const added = results.some((r) => r.ok);
   const summary = added || !pkg.compared_at ? await comparePackage(pkg.id, { id: createdBy, role: "pm" }) : null;
+  // The first step of the order may have had no linguist yet.
+  const current = await getPackage(pkg.id);
+  if (assignee && current && !current.assigned_to) await assignPackage(current, assignee);
   await audit({
     category: "job", action: "migration_package_ingested", actorId: key.created_by, targetType: "migration_package", targetId: pkg.id,
     meta: { api_key_id: key.id, external_ref: p.external_ref, files: results.length, jobs: jobs.length },
   });
   return { status: added ? 201 : 200, body: {
-    package_id: pkg.id, reference: pkg.reference, jobs: jobs.map((j) => ({ job_id: j.id, filename: j.source_filename })), summary,
+    package_id: pkg.id, reference: pkg.reference, assigned: !!(current?.assigned_to ?? assignee), jobs: jobs.map((j) => ({ job_id: j.id, filename: j.source_filename })), summary,
     source_lang: pkg.source_lang, target_lang: pkg.target_lang,
     problems: results.filter((r) => !r.ok && !already(r)),
   } };

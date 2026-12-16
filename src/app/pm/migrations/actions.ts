@@ -7,7 +7,7 @@ import { audit } from "@/lib/auth/audit";
 import { requireRole } from "@/lib/auth/current-user";
 import { getServiceClient } from "@/lib/supabase/server";
 import { defaultThirdPartyAiForClient } from "@/lib/ai-policy";
-import { addPackageFile, BUCKET, comparePackage, createPackage, getPackage, safeName, type AddedFile, type CompareSummary } from "@/lib/ecoa/migration/packages";
+import { assignPackage, addPackageFile, BUCKET, comparePackage, createPackage, getPackage, safeName, type AddedFile, type CompareSummary } from "@/lib/ecoa/migration/packages";
 import { draftNextBatch, type DraftBatchResult } from "@/lib/ecoa/migration/draft";
 import { confirmMatchingRows } from "@/lib/ecoa/migration/review";
 
@@ -186,18 +186,7 @@ export async function assignPackageAction(formData: FormData): Promise<void> {
     const problem = await checkAssignee(pkg.project_id, userId);
     if (problem) redirect(`${page(packageId)}?error=${encodeURIComponent(problem)}`);
   }
-  const sb = await getServiceClient();
-  const now = new Date().toISOString();
-  if (userId) {
-    await sb.from("jobs").update({ assigned_to: userId, status: "assigned" }).eq("package_id", packageId).eq("status", "draft");
-    await sb.from("jobs").update({ assigned_to: userId }).eq("package_id", packageId).in("status", ["assigned", "in_progress", "revision_requested"]);
-  } else {
-    await sb.from("jobs").update({ assigned_to: null, status: "draft" }).eq("package_id", packageId).in("status", ["assigned", "in_progress"]);
-  }
-  await sb.from("migration_packages").update({
-    assigned_to: userId, updated_at: now,
-    ...(["draft", "compared", "in_review"].includes(pkg.status) ? { status: userId && pkg.compared_at ? "in_review" : pkg.compared_at ? "compared" : "draft" } : {}),
-  }).eq("id", packageId);
+  await assignPackage(pkg, userId);
   await audit({ category: "job", action: "migration_package_assigned", actorId: me.id, actorEmail: me.email, targetType: "migration_package", targetId: packageId, meta: { assigned_to: userId } });
   revalidatePath(page(packageId));
 }

@@ -65,6 +65,21 @@ export async function createPackage(input: {
   return data as PackageRow;
 }
 
+/** Give every open file to one linguist, or take it back with null. */
+export async function assignPackage(pkg: PackageRow, userId: string | null): Promise<void> {
+  const sb = await getServiceClient();
+  if (userId) {
+    await sb.from("jobs").update({ assigned_to: userId, status: "assigned" }).eq("package_id", pkg.id).eq("status", "draft");
+    await sb.from("jobs").update({ assigned_to: userId }).eq("package_id", pkg.id).in("status", ["assigned", "in_progress", "revision_requested"]);
+  } else {
+    await sb.from("jobs").update({ assigned_to: null, status: "draft" }).eq("package_id", pkg.id).in("status", ["assigned", "in_progress"]);
+  }
+  await sb.from("migration_packages").update({
+    assigned_to: userId, updated_at: new Date().toISOString(),
+    ...(["draft", "compared", "in_review"].includes(pkg.status) ? { status: userId && pkg.compared_at ? "in_review" : pkg.compared_at ? "compared" : "draft" } : {}),
+  }).eq("id", pkg.id);
+}
+
 export type AddedFile =
   | { ok: true; filename: string; as: "file" | ReferenceKind; detail: string; id: string }
   | { ok: false; filename: string; error: string };

@@ -10,7 +10,8 @@ export const maxDuration = 120;
 /**
  * GET: all the package's .txlf files with the translations written in.
  * One .zip by default; ?format=json gives each file (base64) with its
- * progress, for the portal. For staff, or a tms_ingest key.
+ * progress, for the portal (&job=<id> for one file, which keeps the reply
+ * small; &content=0 for the list only). For staff, or a tms_ingest key.
  */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ packageId: string }> }) {
   const { packageId } = await ctx.params;
@@ -24,7 +25,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ packageId: 
   if (!pkg) return NextResponse.json({ error: "Package not found" }, { status: 404 });
   try {
     if (req.nextUrl.searchParams.get("format") === "json") {
-      const progress = await packageProgress(packageId);
+      const only = req.nextUrl.searchParams.get("job");
+      const progress = (await packageProgress(packageId)).filter((f) => !only || f.id === only);
       const withContent = req.nextUrl.searchParams.get("content") !== "0";
       const files = [];
       for (const f of progress) {
