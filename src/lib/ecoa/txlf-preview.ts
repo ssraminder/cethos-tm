@@ -43,6 +43,12 @@ export interface TxlfPreviewModel {
   segmentCount: number;
   /** Set when the skeleton could not be read as JSON (entries fall back to one per group). */
   warning?: string;
+  /**
+   * The target each segment had in the file as GlobalLink sent it (previous
+   * approved translation or pre-fill), by seq; "" when it had none. With {N}
+   * placeholders for inline tags, like segment text. Used to show changes.
+   */
+  incoming: Record<number, string>;
 }
 
 const PLACEHOLDER_RE = /￼\{([^}￼]+)\}￼/g;
@@ -79,6 +85,8 @@ interface UnitInfo {
   seq: number | null;
   /** Text for units that are not segments (locked): target if any, else source. */
   fixedText: string;
+  /** Target as received, with {N} tag placeholders ("" if none). */
+  incoming: string;
   wsBefore: string;
   wsAfter: string;
 }
@@ -113,7 +121,7 @@ function scanUnits(xml: string): UnitInfo[] {
       if (pos === "before") wsBefore += text;
       else wsAfter += text;
     }
-    out.push({ start: m.index, seq: unitSeq, fixedText: tgtPlain || srcPlain, wsBefore, wsAfter });
+    out.push({ start: m.index, seq: unitSeq, fixedText: tgtPlain || srcPlain, incoming: tgtPlain, wsBefore, wsAfter });
   }
   return out;
 }
@@ -239,7 +247,10 @@ export function buildTxlfPreview(xml: string): TxlfPreviewModel {
     entries.push({ key: g.jsonContext?.replace(/^\//, "") || g.id, page: g.page, parts: g.parts });
   }
 
-  return { contextUrl, entries, segmentCount, warning };
+  const incoming: Record<number, string> = {};
+  for (const u of units) if (u.seq !== null) incoming[u.seq] = u.incoming;
+
+  return { contextUrl, entries, segmentCount, warning, incoming };
 }
 
 /**

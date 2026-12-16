@@ -141,6 +141,18 @@ original formatting (paragraphs, underline, bold).
 - The preview follows what you type before you save, so you can check how a
   sentence reads in its field, including sentences split over two segments.
 - Untranslated text shows the English in grey italics.
+- Three views, switched above the fields:
+  - **Side by side**: English and your language.
+  - **Changes**: your text compared word by word with the text GlobalLink
+    sent in the file (a previous approved translation or a pre-fill).
+    Removed words are red and struck through, added words green. Tick
+    **Changed only** to list just the fields you changed.
+  - **Phone**: your language alone, at phone width, one frame per
+    GlobalLink page. This is an approximate layout, not the real device
+    screen.
+- A field much longer than the English (half as long again, and at least
+  15 characters more) gets a **+N% longer** flag. Check it fits on the
+  device. Tick **Long only** to list just those fields.
 - **Open in GlobalLink XCompare** opens TransPerfect's own preview, if you
   have a TransPerfect login.
 - **Hide screen preview** (above the segment list) gives the segments the full
