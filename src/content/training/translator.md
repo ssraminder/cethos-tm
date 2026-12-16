@@ -217,7 +217,8 @@ a row needs checking.
 same, even if you would have written it differently. If you think the
 validated translation is wrong, do not change it: add a comment.
 
-Keep the tags (`{1}`, `{2}`). **Copy tags** puts back any that are missing.
+Keep the tags (`{1}`, `{2}`). If a red or yellow
+warning appears under the row, click **Fix tags**.
 
 ### 5. Comment when something is unclear
 
@@ -376,7 +377,9 @@ The pipeline runs in two phases:
 
 Pure-rule checks run instantly with no Anthropic call:
 
-- Empty target / placeholder integrity / inline tag balance
+- Empty target
+- Tags: none missing, none extra, around the right words. **Fix tags** in the
+  review applies the suggested placement for all rows at once
 - Number, date, URL, and email carry-through
 - Length ratio and double-space sanity
 - Forbidden-term hits from your glossaries
@@ -477,13 +480,32 @@ There is no password to manage — sign-in is OTP-only.
 
 ## Common workflows
 
+### Formatting tags
+
+![Fix tags in the editor](/training/translator/11-fix-tags.png)
+
+Numbers in braces such as `{1}` and `{2}` mark bold, links and other
+formatting. Your translation needs the same tags, around the same words as in
+the source.
+
+- A warning under the row tells you what is wrong as you type.
+- **Fix tags** in the warning puts them in place. Only the tags move.
+- **Fix tags** above the list does the same for the whole file. Rows set to
+  draft need your check: look at the tags, then confirm.
+- If it lists a row to place by hand, move the tags around the right words
+  yourself. The **Tags** filter shows these rows.
+- A file cannot be delivered while its tags are wrong.
+
+When a project has several files, use **Previous file** and **Next file** at
+the top to move between them.
+
 ### A. Take a fresh job from inbox to delivery
 
 1. Click **Open editor →** on a job in your inbox
 2. Walk top-to-bottom: 100% TM matches are already pre-filled — review
    each, click **Confirm** when right
 3. For empty rows, write the target; save frequently. Keep `{N}`
-   placeholders intact (use **Copy tags** if you forgot any)
+   placeholders around the same words as in the source (see above)
 4. Once every row has a check icon (status `translated`), the
    **Run QA** and **Deliver** buttons light up in the header
 5. (Optional) Click **Run QA** → confirm → wait for findings

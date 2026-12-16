@@ -22,7 +22,7 @@ const SaveSchema = z.object({
     .optional(),
 });
 
-export type SaveResult = { ok: true } | { ok: false; error: string };
+export type SaveResult = { ok: true; target: string } | { ok: false; error: string };
 
 export async function saveSegmentAction(formData: FormData): Promise<SaveResult> {
   const me = await getCurrentUser();
@@ -38,7 +38,7 @@ export async function saveSegmentAction(formData: FormData): Promise<SaveResult>
   const res = await saveSegmentText({ me, segmentId: segment_id, target: target_text, confirm: !!confirm, origin });
   if (!res.ok) return res;
   revalidatePath(`/translator/editor/${res.jobId}`);
-  return { ok: true };
+  return { ok: true, target: res.target };
 }
 
 const FindSchema = z.object({

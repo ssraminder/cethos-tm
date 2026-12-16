@@ -108,9 +108,31 @@ translators/reviewers who can be assigned to jobs in this project).
 > particular PM, ask an admin to add explicit assignments — once any PM is
 > assigned, the project switches from "open to all" to "explicit-list-only".
 
-The **`+ New job in this project`** button opens the create-job page with
-this project pre-selected and the translator dropdown narrowed to the
-vendor pool (if defined).
+### Add several files at once
+
+![Files in a project](/training/pm/14-project-files.png)
+
+Use **Add files** on the project page to upload any number of files together.
+
+1. Choose the settings first: languages, linguist, deadline, QA. They apply
+   to every file you add next. `.txlf`, XLIFF and SDL files carry their own
+   languages. Word, Excel and other files need you to choose them.
+2. Leave **Allow third-party AI** off unless the client permits it.
+3. Drop the files in the box, or choose them. A `.zip` is opened for you.
+4. Keep the page open until every file shows its row and word count. A file
+   with a name already in the project is not added again.
+
+Each file becomes its own job. **Files in this project** shows how many rows
+are confirmed and where tags are still wrong. From there you can:
+
+- **Assign all not started** to one linguist, by language
+- **Open editor**, then move with **Previous file** and **Next file**
+- **Download all (.zip)**: every file in its original format with the
+  translations written in. `NOT INCLUDED.txt` inside lists any file that has
+  to be downloaded from its own job page.
+
+**`+ New job with more options`** opens the create-job page for one file,
+with this project selected.
 
 ---
 
@@ -251,9 +273,27 @@ directly. Pre-existing target text is loaded as `draft` (or
 `translated` if the XLIFF marked it final).
 
 Inline formatting markers appear in the editor as `{1}`, `{2}` chips
-the translator must preserve in their target. The deterministic
-`tag_mismatch` QA rule flags any drift. A **Copy tags** button next to
-each target makes preserving them one click.
+the translator must preserve in their target.
+
+### Formatting tags
+
+Every translation must have the same tags as its source, around the same
+words. Cethos CAT takes care of this at each step:
+
+| Step | What happens |
+|---|---|
+| Upload | Translations that arrive without their tags get them back. Where the right place is not certain, the row is set to draft. |
+| Editor | A warning under the row says what is wrong. **Fix tags** puts them in place, for one row or the whole file. |
+| QA | Tags are always checked, whatever the QA profile says. The finding shows the corrected text. |
+| Delivery | Refused while tags are missing, extra or in the wrong place. The message names the rows. |
+
+![Fix tags in QA review](/training/pm/15-qa-fix-tags.png)
+
+Most fixes follow a fixed rule. Where the tagged words have moved in the
+sentence, Claude can place them, but only on jobs with **Allow third-party
+AI** on. It may move tags only: an answer that changes any word is thrown
+away. Those rows become drafts for the linguist to confirm, or suggestions
+in QA review. With the setting off, such rows are listed to place by hand.
 
 ---
 
@@ -506,7 +546,7 @@ is hidden — the translator only sees Deliver.
 
 ### Phase 1 — Deterministic QA (free, instant)
 
-- Placeholder/tag integrity, number/URL/email carry-through, length
+- Tag placement (always on, with a suggested fix), number/URL/email carry-through, length
   ratio, double-space, forbidden-term hits, untranslated, empty target.
 - Findings written to `qa_findings` with `source = 'deterministic'`.
 - If any critical finding is produced, Phase 2 is skipped — the

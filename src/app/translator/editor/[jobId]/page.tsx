@@ -16,6 +16,10 @@ import { fieldChecks, fieldKind, houseDates } from "@/lib/qa/field-rules";
 import { jobEditAccess } from "@/lib/jobs/edit-access";
 import { buildTxlfPreview, tagDisplayHtml, type TxlfPreviewModel } from "@/lib/ecoa/txlf-preview";
 import type { PreviewSegment } from "./TxlfPreviewPane";
+import { checkTags, tagKinds } from "@/lib/jobs/tags";
+import { readAll } from "@/lib/supabase/read-all";
+import { canManageProject } from "@/lib/jobs/project-files";
+import { FixTagsButton } from "./FixTagsButton";
 import type { InlineTag } from "@/lib/xliff/tags";
 import { FLAG_LABELS, commentsForJobs, rowLabel } from "@/lib/ecoa/migration/review";
 import type { RowMigration } from "./RowExtras";
@@ -98,8 +102,12 @@ export default async function EditorPage({
     const at = visible.findIndex((j) => j.id === jobId);
     packageNav = { name: pkg?.name ?? "Package", prev: visible[at - 1]?.id ?? null, next: visible[at + 1]?.id ?? null, at: at + 1, of: visible.length };
   }
+  const stats = await readAll<{ id: string; seq: number; status: string; source_text: string; target_text: string | null; meta: { tags?: unknown; excluded?: unknown } | null }>((a, b) => supabase
+    .from("segments").select("id, seq, status, source_text, target_text, meta").eq("job_id", jobId).order("seq").range(a, b));
+  const tagRows = new Set(stats.filter((s) => !s.meta?.excluded && checkTags(s.source_text, s.target_text ?? "", tagKinds(s.meta?.tags))).map((s) => s.id));
   const isOpen = (s: { status: string }) => s.status === "untranslated" || s.status === "draft";
   const segments = (statusRows ?? []).filter((s) => {
+    if (sp.filter === "tags") return tagRows.has(s.id);
     if (!migrationById) return true;
     const m = migrationById[s.id];
     switch (sp.filter) {
@@ -111,18 +119,33 @@ export default async function EditorPage({
     }
   });
 
-  const { data: stats } = await supabase
-    .from("segments")
-    .select("status")
-    .eq("job_id", jobId);
+  // Files of one project in the same language are worked through one after another.
+  let projectNav: { name: string; href: string; prev: string | null; next: string | null; at: number; of: number } | null = null;
+  if (job.project_id && !packageId) {
+    const [{ data: project }, { data: files }, manages] = await Promise.all([
+      supabase.from("projects").select("name").eq("id", job.project_id).maybeSingle(),
+      supabase.from("jobs").select("id, assigned_to, reviewer_id").eq("project_id", job.project_id).eq("target_lang", job.target_lang)
+        .is("package_id", null).neq("status", "cancelled").order("source_filename").order("created_at"),
+      isStaff ? canManageProject(me, job.project_id) : Promise.resolve(false),
+    ]);
+    const visible = (files ?? []).filter((f) => manages || f.id === jobId || f.assigned_to === me.id || f.reviewer_id === me.id);
+    const at = visible.findIndex((f) => f.id === jobId);
+    if (visible.length > 1) {
+      projectNav = {
+        name: project?.name ?? "Project", href: manages ? `/pm/projects/${job.project_id}` : "/translator",
+        prev: visible[at - 1]?.id ?? null, next: visible[at + 1]?.id ?? null, at: at + 1, of: visible.length,
+      };
+    }
+  }
+
   const counts = { total: job.segment_count, confirmed: 0, draft: 0 };
-  for (const s of stats ?? []) {
+  for (const s of stats) {
     if (s.status === "translated" || s.status === "reviewed") counts.confirmed++;
     else if (s.status === "draft") counts.draft++;
   }
   const pct = counts.total > 0 ? Math.round((counts.confirmed / counts.total) * 100) : 0;
 
-  const segIdsForFindings = ((await supabase.from("segments").select("id").eq("job_id", jobId)).data ?? []).map((r) => r.id);
+  const segIdsForFindings = stats.map((r) => r.id);
   const [exactMatches, termHits, findingsRes] = await Promise.all([
     getExactMatchesForJob(jobId),
     getTermHitsForJob(jobId),
@@ -223,8 +246,7 @@ export default async function EditorPage({
   // Segment meta (tag inventories, locations) stays on the server.
   const clientSegments = (segments ?? []).map((s) => {
     const { meta, ...rest } = s as typeof s & { meta?: unknown };
-    void meta;
-    return rest;
+    return { ...rest, tag_kinds: tagKinds((meta as { tags?: unknown } | null)?.tags) };
   });
 
   const { data: attachedTms } = await supabase
@@ -238,8 +260,8 @@ export default async function EditorPage({
   const reviewFindings: QaReviewFinding[] = [];
   if ((inQaReview || inPmReview) && segIdsForFindings.length > 0) {
     const segById = new Map<string, { seq: number; source: string; target: string }>();
-    for (const s of (segments ?? []) as Array<{ id: string; seq: number; source_text: string; target_text: string }>) {
-      segById.set(s.id, { seq: s.seq, source: s.source_text, target: s.target_text });
+    for (const s of stats) {
+      segById.set(s.id, { seq: s.seq, source: s.source_text, target: s.target_text ?? "" });
     }
     const { data: rf } = await supabase
       .from("qa_findings")
@@ -340,6 +362,16 @@ export default async function EditorPage({
         </nav>
       )}
 
+      {projectNav && (
+        <nav aria-label="Files in this project" className="px-4 py-1.5 bg-[color:var(--color-slate-50)] border-b border-[color:var(--color-border-soft)] flex items-center gap-3 text-xs">
+          <Link href={projectNav.href} className="font-semibold text-[color:var(--color-teal-700)] hover:underline">{projectNav.name}</Link>
+          <span className="text-[color:var(--color-slate-600)] truncate">{job.source_filename}</span>
+          <span className="ml-auto shrink-0 text-[color:var(--color-slate-500)]">File {projectNav.at} of {projectNav.of}</span>
+          {projectNav.prev && <Link href={`/translator/editor/${projectNav.prev}`} className="shrink-0 font-semibold hover:underline">← Previous file</Link>}
+          {projectNav.next && <Link href={`/translator/editor/${projectNav.next}`} className="shrink-0 font-semibold hover:underline">Next file →</Link>}
+        </nav>
+      )}
+
       {editingAsStaff && (
         <div className="px-4 py-2 bg-[color:var(--color-amber-50)] border-b border-[color:var(--color-amber-100)] text-xs text-[color:var(--color-amber-800)]">
           <span className="font-semibold">Editing as {me.role === "admin" ? "admin" : "project manager"}.</span>{" "}
@@ -366,6 +398,7 @@ export default async function EditorPage({
           { v: "untranslated", label: "Open" },
           { v: "draft", label: "Draft" },
           { v: "translated", label: "Confirmed" },
+          ...(tagRows.size > 0 || sp.filter === "tags" ? [{ v: "tags", label: `Tags (${tagRows.size})` }] : []),
           ...(migrationById ? [{ v: "changed", label: "Changed from file" }, { v: "flagged", label: "Flagged" }, { v: "comments", label: "Comments" }] : []),
         ].map((f) => (
           <Link
@@ -381,6 +414,7 @@ export default async function EditorPage({
             {f.label}
           </Link>
         ))}
+        {!readOnly && <FixTagsButton jobId={jobId} rows={tagRows.size} />}
         <span className="ml-auto text-[color:var(--color-slate-500)]">
           {attachedTms && attachedTms.length > 0
             ? `${attachedTms.length} TM${attachedTms.length === 1 ? "" : "s"} attached · ${exactMatches.size} exact match${exactMatches.size === 1 ? "" : "es"}`

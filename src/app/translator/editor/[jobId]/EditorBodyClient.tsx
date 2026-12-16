@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import type { TagKinds } from "@/lib/jobs/tags";
 import { SegmentRow, type QaFindingDisplay } from "./SegmentRow";
 import { RightAside } from "./RightAside";
 import { ImagePane, type ImagePageView, type ImageRegionView } from "./ImagePane";
@@ -25,6 +26,7 @@ export interface SegmentForClient {
   target_text: string;
   status: "untranslated" | "draft" | "translated" | "reviewed" | "locked";
   word_count: number;
+  tag_kinds?: TagKinds;
   target_origin?:
     | "human"
     | "mt"

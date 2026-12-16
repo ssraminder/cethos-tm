@@ -6,6 +6,7 @@ import { z } from "zod";
 import { audit } from "@/lib/auth/audit";
 import { requireRole } from "@/lib/auth/current-user";
 import { getServiceClient } from "@/lib/supabase/server";
+import { canManageProject } from "@/lib/jobs/project-files";
 import { defaultThirdPartyAiForClient } from "@/lib/ai-policy";
 import { assignPackage, addPackageFile, BUCKET, comparePackage, createPackage, getPackage, safeName, type AddedFile, type CompareSummary } from "@/lib/ecoa/migration/packages";
 import { draftNextBatch, type DraftBatchResult } from "@/lib/ecoa/migration/draft";
@@ -47,10 +48,7 @@ export async function createPackageAction(formData: FormData): Promise<void> {
   const sb = await getServiceClient();
   let clientId = p.client_id ?? null;
   if (p.project_id) {
-    if (me.role !== "admin") {
-      const { data: can } = await sb.rpc("can_manage_project", { p_project_id: p.project_id });
-      if (!can) return back("You don't have access to that project.");
-    }
+    if (!(await canManageProject(me, p.project_id))) return back("You don't have access to that project.");
     const { data: proj } = await sb.from("projects").select("client_id").eq("id", p.project_id).maybeSingle();
     clientId = clientId ?? proj?.client_id ?? null;
   }

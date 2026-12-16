@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { getServiceClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/current-user";
+import { canManageProject } from "@/lib/jobs/project-files";
 import { audit } from "@/lib/auth/audit";
 
 const CreateSchema = z.object({
@@ -86,10 +87,7 @@ export async function updateProjectAction(formData: FormData): Promise<void> {
   const supabase = await getServiceClient();
 
   // PM permission check: must be able to manage the project.
-  if (me.role !== "admin") {
-    const { data: rpc } = await supabase.rpc("can_manage_project", { p_project_id: v.id });
-    if (!rpc) redirect(`/admin/projects?error=${encodeURIComponent("Forbidden")}`);
-  }
+  if (!(await canManageProject(me, v.id))) redirect(`/admin/projects?error=${encodeURIComponent("Forbidden")}`);
 
   const { error } = await supabase.from("projects").update({
     name: v.name,
@@ -184,10 +182,7 @@ export async function assignVendorAction(formData: FormData): Promise<void> {
   if (!parsed.success) redirect("/admin/projects");
 
   const supabase = await getServiceClient();
-  if (me.role !== "admin") {
-    const { data: rpc } = await supabase.rpc("can_manage_project", { p_project_id: parsed.data!.project_id });
-    if (!rpc) redirect(`/admin/projects/${parsed.data!.project_id}?error=${encodeURIComponent("Forbidden")}`);
-  }
+  if (!(await canManageProject(me, parsed.data!.project_id))) redirect(`/admin/projects/${parsed.data!.project_id}?error=${encodeURIComponent("Forbidden")}`);
   const { error } = await supabase.from("project_vendors").upsert(
     { project_id: parsed.data!.project_id, vendor_id: parsed.data!.vendor_id },
     { onConflict: "project_id,vendor_id" }
@@ -215,10 +210,7 @@ export async function removeVendorAction(formData: FormData): Promise<void> {
   if (!project_id || !vendor_id) redirect("/admin/projects");
 
   const supabase = await getServiceClient();
-  if (me.role !== "admin") {
-    const { data: rpc } = await supabase.rpc("can_manage_project", { p_project_id: project_id });
-    if (!rpc) redirect(`/admin/projects/${project_id}?error=${encodeURIComponent("Forbidden")}`);
-  }
+  if (!(await canManageProject(me, project_id))) redirect(`/admin/projects/${project_id}?error=${encodeURIComponent("Forbidden")}`);
   await supabase.from("project_vendors").delete().eq("project_id", project_id).eq("vendor_id", vendor_id);
 
   await audit({

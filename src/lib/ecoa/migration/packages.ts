@@ -11,6 +11,8 @@ import { exportJobAsTxlf } from "@/lib/jobs/txlf-export";
 import { recordSegmentEdit, type EditActor } from "@/lib/jobs/edit-access";
 import { generateJobReference } from "@/lib/jobs/reference";
 import { parseTxlf } from "@/lib/xliff/txlf";
+import { safeName } from "@/lib/jobs/storage-name";
+import { checkTags, tagKinds } from "@/lib/jobs/tags";
 import { sameTags } from "./text";
 import { compareRows, findInconsistencies, type CompareRow, type ConsistencyItem } from "./compare";
 import { pairReferences, type RefDoc } from "./pairing";
@@ -86,7 +88,7 @@ export type AddedFile =
   | { ok: false; filename: string; error: string };
 
 /** Storage keys allow only plain characters; the real name stays in the table. */
-export const safeName = (f: string) => f.normalize("NFKD").replace(/[^\w.()-]+/g, "_").slice(-120);
+export { safeName };
 
 async function addOne(pkg: PackageRow, filename: string, buffer: Buffer, actor: { id: string }): Promise<AddedFile> {
   const sb = await getServiceClient();
@@ -103,7 +105,7 @@ async function addOne(pkg: PackageRow, filename: string, buffer: Buffer, actor: 
     const job = await createJobFromBuffer({
       source_buffer: buffer, source_filename: name, source_lang: pkg.source_lang, target_lang: pkg.target_lang,
       source: pkg.external_ref ? "tms_push" : "manual", created_by: actor.id, assigned_to: pkg.assigned_to, client_id: pkg.client_id,
-      deadline: pkg.deadline, third_party_ai_allowed: pkg.third_party_ai_allowed, meta: { package: pkg.reference },
+      deadline: pkg.deadline, third_party_ai_allowed: pkg.third_party_ai_allowed, keep_file_targets: true, meta: { package: pkg.reference },
     });
     const { error } = await sb.from("jobs").update({ package_id: pkg.id, project_id: pkg.project_id }).eq("id", job.job_id);
     if (error) return fail(error.message);
@@ -239,7 +241,7 @@ export async function comparePackage(packageId: string, actor: EditActor): Promi
     const segs = await jobSegments(job.id);
     if (segs.length !== units.length) throw new Error(`${job.source_filename}: the stored rows no longer match the original file.`);
 
-    const cu = units.map((u, i) => ({ seq: i + 1, id: u.id, source: u.source_text, prefill: u.target_text ?? "" }));
+    const cu = units.map((u, i) => ({ seq: i + 1, id: u.id, source: u.source_text, prefill: u.target_text ?? "", kinds: tagKinds(u.source_tags) }));
     const pair = pairReferences({ jobId: job.id, filename: job.source_filename, sources: cu.map((u) => u.source), prefills: cu.map((u) => u.prefill) }, docs);
     const rows = compareRows({
       units: cu, report: pair.report?.report,
@@ -346,8 +348,8 @@ export async function packageProgress(packageId: string): Promise<FileProgress[]
   const { data: jobs } = await sb.from("jobs").select("id, reference, source_filename, status, assigned_to, meta").eq("package_id", packageId).order("source_filename");
   const ids = (jobs ?? []).map((j) => j.id);
   if (ids.length === 0) return [];
-  const segs = await readAll<{ id: string; job_id: string; seq: number; source_text: string; status: string; target_text: string; target_origin: string | null; confirmed_by: string | null }>((a, b) => sb
-    .from("segments").select("id, job_id, seq, source_text, status, target_text, target_origin, confirmed_by").in("job_id", ids).order("id").range(a, b));
+  const segs = await readAll<{ id: string; job_id: string; seq: number; source_text: string; status: string; target_text: string; target_origin: string | null; confirmed_by: string | null; meta: { tags?: unknown } | null }>((a, b) => sb
+    .from("segments").select("id, job_id, seq, source_text, status, target_text, target_origin, confirmed_by, meta").in("job_id", ids).order("id").range(a, b));
   const mig = new Map((await readAll<MigrationRow>((a, b) => sb
     .from("segment_migration").select("segment_id, action, flags, drafted_at, prefill_text").eq("package_id", packageId).order("segment_id").range(a, b))).map((r) => [r.segment_id, r]));
   return (jobs ?? []).map((j) => {
@@ -361,7 +363,7 @@ export async function packageProgress(packageId: string): Promise<FileProgress[]
       p.rows += 1;
       if (s.status === "translated" || s.status === "reviewed") p.confirmed += 1;
       if (!s.target_text.trim()) p.empty += 1;
-      else if (!sameTags(s.source_text, s.target_text)) p.tagRows.push(s.seq);
+      else if (checkTags(s.source_text, s.target_text, tagKinds(s.meta?.tags))?.severity === "critical") p.tagRows.push(s.seq);
       const m = mig.get(s.id);
       if (!m) continue;
       p[bucket(m.action, m.flags)] += 1;

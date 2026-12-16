@@ -5,7 +5,9 @@ import { z } from "zod";
 import { getServiceClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { runQa, finalizeDelivery } from "@/lib/qa/deliver";
-import { upsertTmUnit } from "@/lib/tm/default-tm";
+import { checkTags, placeTags, tagKinds, wordsOnly } from "@/lib/jobs/tags";
+import { settleTagFindings, TAG_RULES, writeToTms } from "@/lib/jobs/save-segment";
+import { applyTagSuggestions, fixJobTags, type TagFixResult } from "@/lib/qa/fix-tags";
 import { isStaffRole, recordSegmentEdit } from "@/lib/jobs/edit-access";
 
 export type ActionResult<T = unknown> = ({ ok: true } & T) | { ok: false; error: string };
@@ -33,8 +35,8 @@ const FindingActionSchema = z.object({
 });
 
 interface FindingContext {
-  finding: { id: string; segment_id: string; suggested_target: string | null };
-  segment: { id: string; job_id: string; seq: number | null; source_text: string; target_text: string | null; status: string | null };
+  finding: { id: string; segment_id: string; rule: string; suggested_target: string | null };
+  segment: { id: string; job_id: string; seq: number | null; source_text: string; target_text: string | null; status: string | null; meta: { tags?: unknown } | null };
   job: { id: string; assigned_to: string | null; status: string; source_lang: string; target_lang: string };
 }
 
@@ -45,14 +47,14 @@ async function loadFindingForAction(
   const supabase = await getServiceClient();
   const { data: f } = await supabase
     .from("qa_findings")
-    .select("id, segment_id, suggested_target")
+    .select("id, segment_id, rule, suggested_target")
     .eq("id", findingId)
     .maybeSingle();
   if (!f) return { error: "Finding not found" };
 
   const { data: seg } = await supabase
     .from("segments")
-    .select("id, job_id, seq, source_text, target_text, status")
+    .select("id, job_id, seq, source_text, target_text, status, meta")
     .eq("id", f.segment_id)
     .maybeSingle();
   if (!seg) return { error: "Segment not found" };
@@ -72,35 +74,22 @@ async function loadFindingForAction(
   return { finding: f as FindingContext["finding"], segment: seg as FindingContext["segment"], job: job as FindingContext["job"] };
 }
 
-async function writeTmForFix(args: {
-  jobId: string;
-  segmentId: string;
-  sourceText: string;
-  newTarget: string;
-  sourceLang: string;
-  targetLang: string;
-  userId: string;
-}): Promise<void> {
+/** Put a corrected translation into a row under QA review, with its history and TM entry. */
+async function applyFix(me: { id: string; email: string; role: string }, ctx: FindingContext, target: string): Promise<string | null> {
+  const { segment, job } = ctx;
+  const kinds = tagKinds(segment.meta?.tags);
+  const placed = placeTags(segment.source_text, target.trim(), kinds);
+  const text = placed.sure ? placed.text : target.trim();
   const supabase = await getServiceClient();
-  const { data: attached } = await supabase
-    .from("job_resources")
-    .select("resource_id")
-    .eq("job_id", args.jobId)
-    .eq("resource_type", "tm");
-  const tmIds = (attached ?? []).map((r) => (r as { resource_id: string }).resource_id);
-  const provenance = {
-    job_id: args.jobId,
-    segment_id: args.segmentId,
-    source_lang: args.sourceLang,
-    target_lang: args.targetLang,
-    confirmed_by: args.userId,
-    confirmed_at: new Date().toISOString(),
-  };
-  await Promise.all(
-    tmIds.map((tm_id) =>
-      upsertTmUnit({ tm_id, source_text: args.sourceText, target_text: args.newTarget, provenance }),
-    ),
-  );
+  const { error } = await supabase.from("segments").update({ target_text: text, target_origin: "tm_edited" }).eq("id", segment.id);
+  if (error) return error.message;
+  await recordSegmentEdit({
+    me, jobId: job.id, jobStatus: job.status, segmentId: segment.id, seq: segment.seq, action: "qa_edit", asStaff: job.assigned_to !== me.id,
+    before: { target_text: segment.target_text ?? "", status: segment.status }, after: { target_text: text, status: segment.status },
+  });
+  await writeToTms({ jobId: job.id, segmentId: segment.id, source: segment.source_text, target: text, sourceLang: job.source_lang, targetLang: job.target_lang, userId: me.id });
+  if (!checkTags(segment.source_text, text, kinds)) await settleTagFindings([segment.id]);
+  return null;
 }
 
 export async function acceptFindingAction(formData: FormData): Promise<ActionResult> {
@@ -117,21 +106,15 @@ export async function acceptFindingAction(formData: FormData): Promise<ActionRes
     return { ok: false, error: "No suggested target on this finding" };
   }
 
+  // A tag suggestion changes tags only; if the words were edited since, place the tags in the new words.
+  const current = segment.target_text ?? "";
+  if (TAG_RULES.includes(finding.rule) && wordsOnly(suggested) !== wordsOnly(current)) {
+    const again = placeTags(segment.source_text, current, tagKinds(segment.meta?.tags));
+    if (!again.sure) return { ok: false, error: "The words changed after this suggestion. Use Edit & save to put the tags in place." };
+  }
+  const problem = await applyFix(me, ctx, TAG_RULES.includes(finding.rule) && wordsOnly(suggested) !== wordsOnly(current) ? current : suggested);
+  if (problem) return { ok: false, error: problem };
   const supabase = await getServiceClient();
-  await supabase
-    .from("segments")
-    .update({ target_text: suggested, target_origin: "tm_edited" })
-    .eq("id", segment.id);
-
-  await writeTmForFix({
-    jobId: job.id,
-    segmentId: segment.id,
-    sourceText: segment.source_text,
-    newTarget: suggested,
-    sourceLang: job.source_lang,
-    targetLang: job.target_lang,
-    userId: me.id,
-  });
 
   await supabase
     .from("qa_findings")
@@ -183,35 +166,10 @@ export async function editAndResolveFindingAction(formData: FormData): Promise<A
 
   const ctx = await loadFindingForAction(parsed.data.finding_id, me);
   if ("error" in ctx) return { ok: false, error: ctx.error };
-  const { segment, job } = ctx;
-
+  const { job } = ctx;
+  const problem = await applyFix(me, ctx, parsed.data.new_target);
+  if (problem) return { ok: false, error: problem };
   const supabase = await getServiceClient();
-  await supabase
-    .from("segments")
-    .update({ target_text: parsed.data.new_target, target_origin: "tm_edited" })
-    .eq("id", segment.id);
-  const segRow = segment;
-  await recordSegmentEdit({
-    me,
-    jobId: job.id,
-    jobStatus: job.status,
-    segmentId: segment.id,
-    seq: segRow.seq ?? null,
-    action: "qa_edit",
-    asStaff: job.assigned_to !== me.id,
-    before: { target_text: segRow.target_text ?? "", status: segRow.status ?? null },
-    after: { target_text: parsed.data.new_target, status: segRow.status ?? null },
-  });
-
-  await writeTmForFix({
-    jobId: job.id,
-    segmentId: segment.id,
-    sourceText: segment.source_text,
-    newTarget: parsed.data.new_target,
-    sourceLang: job.source_lang,
-    targetLang: job.target_lang,
-    userId: me.id,
-  });
 
   await supabase
     .from("qa_findings")
@@ -220,4 +178,28 @@ export async function editAndResolveFindingAction(formData: FormData): Promise<A
 
   revalidatePath(`/translator/editor/${job.id}`);
   return { ok: true };
+}
+
+/** Put the source's tags right in every row of the job that needs it. */
+export async function fixTagsAction(jobId: string): Promise<ActionResult<TagFixResult>> {
+  const me = await getCurrentUser();
+  try {
+    const res = await fixJobTags(jobId, me);
+    revalidatePath(`/translator/editor/${jobId}`);
+    return { ok: true, ...res };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The tags could not be fixed." };
+  }
+}
+
+/** QA review: accept every suggested tag fix at once. */
+export async function applyTagSuggestionsAction(jobId: string): Promise<ActionResult<TagFixResult>> {
+  const me = await getCurrentUser();
+  try {
+    const res = await applyTagSuggestions(jobId, me);
+    revalidatePath(`/translator/editor/${jobId}`);
+    return { ok: true, ...res };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The tags could not be fixed." };
+  }
 }

@@ -14,7 +14,7 @@ export async function runQaAction(formData: FormData): Promise<void> {
 
   let result;
   try {
-    result = await runQaForJob(job_id);
+    result = await runQaForJob(job_id, me.id);
   } catch (e) {
     redirect(`/pm/jobs/${job_id}?error=${encodeURIComponent(e instanceof Error ? e.message : "QA failed")}`);
   }

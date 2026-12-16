@@ -3,7 +3,8 @@
  *
  * "Third-party AI" is any call that sends job content to an outside AI
  * provider: DeepL and Google Translate (machine translation), the Claude Opus
- * QA pass, and the Claude drafts for migration packages. Each job carries jobs.third_party_ai_allowed, which is OFF
+ * QA pass, the Claude drafts for migration packages, and placing formatting
+ * tags the rules cannot place. Each job carries jobs.third_party_ai_allowed, which is OFF
  * unless a PM or admin (or the portal, at ingest) turns it on.
  *
  * Every place that would call one of those providers must check
@@ -47,7 +48,7 @@ export async function defaultThirdPartyAiForClient(clientId: string | null | und
 export async function auditThirdPartyAiCall(ev: {
   jobId: string;
   provider: ThirdPartyAiProvider;
-  purpose: "machine_translation" | "qa_review" | "migration_draft";
+  purpose: "machine_translation" | "qa_review" | "migration_draft" | "tag_fix";
   actorId?: string | null;
   actorEmail?: string | null;
   meta?: Record<string, unknown>;

@@ -115,6 +115,7 @@ export default async function NewJobPage({
               className="block w-full text-sm rounded-md border border-[color:var(--color-slate-200)] file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-[color:var(--color-navy)] file:text-white file:text-xs file:font-semibold hover:file:bg-[color:var(--color-navy-700)]"
             />
             <p className="text-xs text-[color:var(--color-slate-500)] mt-1">Supported: .txt, .md, .html, .docx, .json, .xliff/.xlf, GlobalLink .txlf, .sdlxliff, .sdlppx/.sdlrpx, and scanned documents as .pdf, .jpg or .png (read by the Cethos OCR service, up to 20 pages). Max 50 MB.</p>
+            <p className="text-xs text-[color:var(--color-slate-500)] mt-1">Several files? {preProjectId ? <a href={`/pm/projects/${preProjectId}`} className="font-semibold text-[color:var(--color-teal-700)] hover:underline">Add them all at once on the project page</a> : <>Open the project and use <a href="/pm/projects" className="font-semibold text-[color:var(--color-teal-700)] hover:underline">Add files</a> to upload them all at once.</>}</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -203,7 +204,7 @@ export default async function NewJobPage({
 
         <div className="mt-6 flex items-center gap-3">
           <SubmitButton />
-          <a href={preProjectId ? `/admin/projects/${preProjectId}` : "/pm/jobs"} className="px-4 py-2.5 text-sm font-semibold rounded-md border border-[color:var(--color-slate-200)] bg-white hover:bg-[color:var(--color-slate-50)]">Cancel</a>
+          <a href={preProjectId ? `/pm/projects/${preProjectId}` : "/pm/jobs"} className="px-4 py-2.5 text-sm font-semibold rounded-md border border-[color:var(--color-slate-200)] bg-white hover:bg-[color:var(--color-slate-50)]">Cancel</a>
         </div>
       </form>
     </>

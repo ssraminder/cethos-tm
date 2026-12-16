@@ -8,7 +8,7 @@ export default async function TranslatorInbox() {
   const supabase = await getServiceClient();
   const { data: jobs } = await supabase
     .from("jobs")
-    .select("id, reference, source_lang, target_lang, status, word_count, segment_count, deadline, package_id, migration_packages(name)")
+    .select("id, reference, source_lang, target_lang, status, word_count, segment_count, deadline, package_id, source_filename, migration_packages(name), projects(name)")
     .eq("assigned_to", me.id)
     .in("status", ["assigned", "in_progress", "review", "qa_review", "revision_requested"])
     .order("deadline", { ascending: true });
@@ -61,7 +61,10 @@ export default async function TranslatorInbox() {
               ))}
               {single.map((j) => (
                 <tr key={j.id} className="border-t border-[color:var(--color-border-soft)]">
-                  <td className="px-4 py-2 mono">{j.reference}</td>
+                  <td className="px-4 py-2">
+                    <span className="font-semibold break-all">{j.source_filename}</span>
+                    <div className="text-xs text-[color:var(--color-slate-500)]"><span className="mono">{j.reference}</span>{(j as unknown as { projects: { name: string } | null }).projects ? ` · ${(j as unknown as { projects: { name: string } }).projects.name}` : ""}</div>
+                  </td>
                   <td className="px-4 py-2">{j.source_lang} → {j.target_lang}</td>
                   <td className="px-4 py-2">{j.word_count.toLocaleString()}</td>
                   <td className="px-4 py-2 capitalize">{j.status.replace("_", " ")}</td>

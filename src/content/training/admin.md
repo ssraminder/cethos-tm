@@ -233,7 +233,7 @@ with eight rules:
 | `leading_trailing_whitespace` | minor | Source has leading/trailing space, target doesn't (or vice versa) |
 | `double_space` | minor | Target contains `  ` (two spaces) |
 | `forbidden_term` | major | Forbidden termbase term appears in target |
-| `tag_mismatch` | critical | XLIFF inline-tag placeholders `{N}` in source not preserved in target |
+| `tag_mismatch` / `tag_placement` | critical or major | Formatting tags `{N}` missing, extra or around the wrong words. Always checked, even when a profile leaves it out. |
 
 A job runs against its assigned profile (or the default if none assigned)
 when someone clicks **Run QA** on the PM job page or in the editor.

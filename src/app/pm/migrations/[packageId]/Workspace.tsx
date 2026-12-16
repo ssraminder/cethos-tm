@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { typedBlob } from "@/lib/jobs/storage-name";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { compareAction, confirmMatchingAction, draftBatchAction, finishUploadAction, startUploadAction } from "../actions";
 
@@ -9,11 +10,7 @@ const BTN = "px-3 py-2 text-sm font-semibold rounded-md disabled:opacity-50 disa
 const PRIMARY = `${BTN} bg-[color:var(--color-navy)] text-white hover:bg-[color:var(--color-navy-700)]`;
 const SECONDARY = `${BTN} border border-[color:var(--color-slate-200)] bg-white hover:bg-[color:var(--color-slate-50)]`;
 
-const MIME: Record<string, string> = {
-  txlf: "application/x-xliff+xml",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-};
+const KINDS = { txlf: 1, docx: 1, xlsx: 1 };
 const ext = (n: string) => n.split(".").pop()?.toLowerCase() ?? "";
 const AS_LABEL: Record<string, string> = {
   file: "File to translate", paper_source: "Paper English", paper_target: "Validated translation",
@@ -31,7 +28,7 @@ async function expand(files: File[]): Promise<{ list: File[]; skipped: Line[] }>
     try {
       const { default: JSZip } = await import("jszip");
       const zip = await JSZip.loadAsync(f);
-      const inside = Object.values(zip.files).filter((e) => !e.dir && ext(e.name) in MIME && !/(^|\/)(__MACOSX|~\$|\.)/.test(e.name));
+      const inside = Object.values(zip.files).filter((e) => !e.dir && ext(e.name) in KINDS && !/(^|\/)(__MACOSX|~\$|\.)/.test(e.name));
       if (inside.length === 0) skipped.push({ name: f.name, state: "error", text: "No .txlf, .docx or .xlsx files in this .zip." });
       for (const e of inside) list.push(new File([await e.async("blob")], e.name.split("/").pop()!));
     } catch {
@@ -63,13 +60,12 @@ export function Workspace({ packageId, files, references, compared, toDraft, mat
     const supabase = getBrowserClient();
     for (const [k, file] of list.entries()) {
       const i = skipped.length + k;
-      const type = MIME[ext(file.name)];
-      if (!type) { put(i, { state: "error", text: "Not a .txlf, .docx, .xlsx or .zip file." }); continue; }
+      if (!(ext(file.name) in KINDS)) { put(i, { state: "error", text: "Not a .txlf, .docx, .xlsx or .zip file." }); continue; }
       put(i, { state: "working", text: "Uploading" });
       try {
         const start = await startUploadAction(packageId, file.name);
         if (!start.ok) throw new Error(start.error);
-        const { error } = await supabase.storage.from("cat-source-files").uploadToSignedUrl(start.path, start.token, file, { contentType: type });
+        const { error } = await supabase.storage.from("cat-source-files").uploadToSignedUrl(start.path, start.token, typedBlob(file));
         if (error) throw new Error(error.message);
         put(i, { text: "Reading" });
         const res = await finishUploadAction(packageId, start.path, file.name);

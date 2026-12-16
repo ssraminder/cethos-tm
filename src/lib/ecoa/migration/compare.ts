@@ -12,7 +12,8 @@
  *
  * Pure: no database, no files, no outside services.
  */
-import { bag, bagScore, norm, placeholders, plain, sameTags, sentences, similarity } from "./text";
+import { checkTags, placeTags, type TagKinds } from "@/lib/jobs/tags";
+import { bag, bagScore, norm, placeholders, plain, sentences, similarity } from "./text";
 import type { PaperLine, ReportContent } from "./references";
 
 export type MigrationAction = "keep" | "review" | "edit";
@@ -31,6 +32,8 @@ export interface CompareUnit {
   id: string;
   source: string;
   prefill: string;
+  /** Which tags open, close or stand alone. */
+  kinds?: TagKinds;
 }
 export interface CompareInput {
   units: CompareUnit[];
@@ -249,13 +252,14 @@ export function compareRows(input: CompareInput): CompareRow[] {
     }
 
     // Formatting tags the file's own translation had dropped or changed.
-    if (proposed.trim() && !sameTags(u.source, proposed)) {
-      const fixed = tagsFor(u.source, proposed, paperTarget);
-      if (fixed !== null && placeholders(proposed).length === 0) {
+    if (proposed.trim() && checkTags(u.source, proposed, u.kinds)) {
+      const byRule = placeTags(u.source, proposed, u.kinds);
+      const fixed = byRule.sure ? byRule.text : placeholders(proposed).length === 0 ? tagsFor(u.source, proposed, paperTarget) : null;
+      if (fixed !== null) {
         proposed = fixed;
         // A row that needs a decision still needs it; only its tags are repaired.
         if (action === "keep") action = "edit";
-        notes.push("Tags only: the formatting tags were missing and have been put back; the words are unchanged.");
+        notes.push("Tags only: the formatting tags were missing or out of place and have been put right; the words are unchanged.");
       } else {
         flags.add("tags");
         if (action === "keep") action = "review";
