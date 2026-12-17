@@ -1,9 +1,11 @@
 import { getServiceClient } from "@/lib/supabase/server";
+import { readAll } from "@/lib/supabase/read-all";
 import { getTermHitsForJob } from "@/lib/termbase/hits";
-import { runRulesForSegments, type QaRule, type SegmentSnapshot, type ForbiddenTermHit } from "./rules";
+import { runRulesForSegments, tagFinding, type QaRule, type SegmentSnapshot, type ForbiddenTermHit } from "./rules";
 import { fieldChecks } from "./field-rules";
+import { suggestTags } from "./fix-tags";
 
-export async function runQaForJob(jobId: string): Promise<{ inserted: number; findings_by_severity: Record<string, number>; rules_run: number }> {
+export async function runQaForJob(jobId: string, actorId: string | null = null): Promise<{ inserted: number; findings_by_severity: Record<string, number>; rules_run: number }> {
   const supabase = await getServiceClient();
 
   // Find the job's QA profile (or default).
@@ -22,7 +24,8 @@ export async function runQaForJob(jobId: string): Promise<{ inserted: number; fi
 
   // Load segments + termbase hits in parallel.
   const [segsRes, termHits] = await Promise.all([
-    supabase.from("segments").select("id, source_text, target_text, status, meta").eq("job_id", jobId),
+    readAll((a, b) => supabase.from("segments").select("id, source_text, target_text, status, meta").eq("job_id", jobId).order("seq").range(a, b))
+      .then((data) => ({ data })),
     getTermHitsForJob(jobId),
   ]);
   const segments: SegmentSnapshot[] = (segsRes.data ?? []) as SegmentSnapshot[];
@@ -78,6 +81,12 @@ export async function runQaForJob(jobId: string): Promise<{ inserted: number; fi
       findings.push({ segment_id: seg.id, rule: `field_${c.rule}`, severity: c.severity, message: c.message });
     }
   }
+  const tagRows = segments.filter((s) => !excludedIds.has(s.id) && !imageSegmentIds.has(s.id));
+  const suggestions = await suggestTags(jobId, tagRows, actorId);
+  for (const seg of tagRows) {
+    const f = tagFinding(seg);
+    if (f) findings.push({ ...f, suggested_target: suggestions.get(seg.id)?.text ?? null });
+  }
   const findings_by_severity: Record<string, number> = { critical: 0, major: 0, minor: 0 };
   for (const f of findings) findings_by_severity[f.severity] = (findings_by_severity[f.severity] ?? 0) + 1;
 
@@ -88,5 +97,5 @@ export async function runQaForJob(jobId: string): Promise<{ inserted: number; fi
     }
   }
 
-  return { inserted: findings.length, findings_by_severity, rules_run: rules.length };
+  return { inserted: findings.length, findings_by_severity, rules_run: rules.length + 1 };
 }

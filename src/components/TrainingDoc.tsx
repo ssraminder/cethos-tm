@@ -3,20 +3,29 @@ import path from "node:path";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
+import type { ReactNode } from "react";
 
 interface Props {
   role: "admin" | "pm" | "translator";
 }
+
+const textOf = (n: ReactNode): string =>
+  typeof n === "string" || typeof n === "number" ? String(n)
+    : Array.isArray(n) ? n.map(textOf).join("")
+      : n && typeof n === "object" && "props" in n ? textOf((n.props as { children?: ReactNode }).children) : "";
+
+/** The id GitHub gives a heading, so the Contents links in the guides work here too. */
+const slug = (n: ReactNode) => textOf(n).toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 
 const components: Components = {
   h1: (props) => (
     <h1 className="text-3xl font-extrabold tracking-tight text-[color:var(--color-navy)] mt-0 mb-3" {...props} />
   ),
   h2: (props) => (
-    <h2 className="text-xl font-bold tracking-tight text-[color:var(--color-navy)] mt-10 mb-3 pt-4 border-t border-[color:var(--color-border-soft)] first:border-0 first:pt-0 first:mt-0" {...props} />
+    <h2 id={slug(props.children)} className="scroll-mt-6 text-xl font-bold tracking-tight text-[color:var(--color-navy)] mt-10 mb-3 pt-4 border-t border-[color:var(--color-border-soft)] first:border-0 first:pt-0 first:mt-0" {...props} />
   ),
   h3: (props) => (
-    <h3 className="text-base font-bold text-[color:var(--color-navy)] mt-6 mb-2" {...props} />
+    <h3 id={slug(props.children)} className="scroll-mt-6 text-base font-bold text-[color:var(--color-navy)] mt-6 mb-2" {...props} />
   ),
   h4: (props) => (
     <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--color-slate-500)] mt-5 mb-1.5" {...props} />

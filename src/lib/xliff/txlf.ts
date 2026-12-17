@@ -13,12 +13,20 @@
  * order from the stored original instead of storing unit ids.
  */
 import { parseXliff, isLockedUnit, type XliffParseResult } from "./parse";
-import { extractInlineTags, findInnerXml, reinsertInlineTags, withoutAltTrans, type InlineTag } from "./tags";
+import { extractInlineTags, findInnerXml, reinsertInlineTags, renumberTargetTags, withoutAltTrans, type InlineTag } from "./tags";
 
 export function parseTxlf(input: Buffer | string): XliffParseResult {
   const text = typeof input === "string" ? input : input.toString("utf8");
   if (!/<xliff\b/i.test(text)) throw new Error("Not a TXLF file: missing <xliff> root.");
-  return parseXliff(text, { skipLocked: true });
+  const parsed = parseXliff(text, { skipLocked: true });
+  return {
+    ...parsed,
+    units: parsed.units.map((u) =>
+      u.target_text && u.target_tags
+        ? { ...u, target_text: renumberTargetTags(u.target_text, u.target_tags, u.source_tags ?? []) }
+        : u,
+    ),
+  };
 }
 
 export interface TxlfSegment {
@@ -95,7 +103,11 @@ export function spliceTxlf(
       const targetMatch = head.match(/<target\b([^>]*)>([\s\S]*?)<\/target>|<target\b([^>]*)\/>/i);
 
       const existingInner = targetMatch ? (targetMatch[2] ?? "") : null;
-      const existingText = existingInner !== null ? extractInlineTags(existingInner).plain_text.trim() : null;
+      // Numbered like the source, exactly as parseTxlf() hands it out.
+      const existing = existingInner !== null ? extractInlineTags(existingInner) : null;
+      const existingText = existing
+        ? renumberTargetTags(existing.plain_text.trim(), existing.tags, extractInlineTags(sourceInner).tags)
+        : null;
       const existingAttrs = targetMatch ? (targetMatch[1] ?? targetMatch[3] ?? "") : "";
       const existingState = existingAttrs.match(/\bstate\s*=\s*["']([^"']+)["']/i)?.[1];
 
@@ -112,7 +124,7 @@ export function spliceTxlf(
       const rebuilt = tags.length > 0
         ? reinsertInlineTags(text, tags)
         : reinsertInlineTags(text, []);
-      if (rebuilt.unresolved_placeholders.length > 0) unresolvedTags.push(seq);
+      if (rebuilt.unresolved_placeholders.length > 0 || /\{t\d+\}/.test(text)) unresolvedTags.push(seq);
 
       const state = confirmed ? "translated" : "needs-review-translation";
       const newTarget = `<target gs4tr:seginfo="${segInfo(now, user)}" state="${state}">${rebuilt.xml_inner}</target>`;

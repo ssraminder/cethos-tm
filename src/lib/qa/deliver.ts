@@ -22,6 +22,9 @@
 
 import { getServiceClient } from "@/lib/supabase/server";
 import { runQaForJob } from "./run";
+import { checkTags, tagKinds } from "@/lib/jobs/tags";
+import { TAG_RULES } from "@/lib/jobs/save-segment";
+import { readAll } from "@/lib/supabase/read-all";
 import { runOpusQa, mapOpusSeverity, type OpusFinding } from "./opus";
 import { recordTestSubmissionWithVendorPortal } from "./record-test-submission";
 import { isThirdPartyAiAllowed, auditThirdPartyAiCall } from "@/lib/ai-policy";
@@ -53,7 +56,7 @@ async function loadJob(jobId: string) {
   const supabase = await getServiceClient();
   const { data: job } = await supabase
     .from("jobs")
-    .select("id, status, source_lang, target_lang, job_class, qa_enabled, assigned_to, external_ref")
+    .select("id, status, source_lang, target_lang, job_class, qa_enabled, assigned_to, external_ref, package_id")
     .eq("id", jobId)
     .maybeSingle();
   return { supabase, job };
@@ -93,7 +96,7 @@ export async function runQa(jobId: string, triggeredBy: string): Promise<QaRunRe
 
   await supabase.from("jobs").update({ status: "qa_running" }).eq("id", jobId);
 
-  const deterministic = await runQaForJob(jobId);
+  const deterministic = await runQaForJob(jobId, triggeredBy);
 
   const opusEnabled = (process.env.QA_ENABLED ?? "true").toLowerCase() !== "false";
   let opusBlock: QaRunResult["opus"] | undefined;
@@ -146,6 +149,22 @@ export async function finalizeDelivery(jobId: string, userId: string): Promise<D
   const blocker = await assertAllConfirmed(jobId);
   if (blocker) return { ok: false, error: blocker };
 
+  // A file whose tags differ from the source cannot go back to the client.
+  // Outside migration packages, a tag finding somebody rejected in QA is accepted.
+  if (job.job_class !== "test") {
+    const rows = await readAll<{ id: string; seq: number; source_text: string; target_text: string | null; meta: { tags?: unknown; excluded?: unknown } | null }>((a, b) => supabase
+      .from("segments").select("id, seq, source_text, target_text, meta").eq("job_id", jobId).order("seq").range(a, b));
+    let bad = rows.filter((r) => !r.meta?.excluded && checkTags(r.source_text, r.target_text ?? "", tagKinds(r.meta?.tags))?.severity === "critical");
+    if (bad.length > 0 && !job.package_id) {
+      const { data: rejected } = await supabase.from("qa_findings").select("segment_id").in("segment_id", bad.slice(0, 200).map((r) => r.id)).in("rule", TAG_RULES).eq("reviewer_action", "reject");
+      const fine = new Set((rejected ?? []).map((r) => r.segment_id));
+      bad = bad.filter((r) => !fine.has(r.id));
+    }
+    if (bad.length > 0) {
+      return { ok: false, error: `The formatting tags do not match the source in row${bad.length === 1 ? "" : "s"} ${bad.slice(0, 10).map((r) => r.seq).join(", ")}${bad.length > 10 ? "…" : ""}. Use Fix tags, or put them in place by hand.` };
+    }
+  }
+
   // Test jobs short-circuit to submitted, then notify the vendor portal so
   // it can flip cvp_test_submissions / combinations and trigger AI grading.
   // Vendor-portal callback is best-effort — TM-side state is the source of
@@ -187,6 +206,11 @@ export async function finalizeDelivery(jobId: string, userId: string): Promise<D
   }
 
   await supabase.from("jobs").update({ status: "delivered" }).eq("id", jobId);
+  if (job.package_id) {
+    const { count } = await supabase.from("jobs").select("id", { count: "exact", head: true })
+      .eq("package_id", job.package_id).not("status", "in", "(delivered,approved,closed,cancelled)");
+    if (count === 0) await supabase.from("migration_packages").update({ status: "done", updated_at: new Date().toISOString() }).eq("id", job.package_id);
+  }
   return { ok: true, status: "delivered", job_class: "production" };
 }
 

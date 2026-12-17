@@ -18,6 +18,8 @@ import { parseSdlPackage } from "@/lib/xliff/sdl-package";
 import { generateJobReference } from "@/lib/jobs/reference";
 import { getOrCreateDefaultTm } from "@/lib/tm/default-tm";
 import { defaultThirdPartyAiForClient } from "@/lib/ai-policy";
+import { placeTags, tagKinds } from "@/lib/jobs/tags";
+import { safeName } from "@/lib/jobs/storage-name";
 import { extractImageBuffer, saveImagePages, imagePagePaths, type ImageExtraction } from "@/lib/jobs/image-extraction";
 
 const STORAGE_BUCKET = "cat-source-files";
@@ -26,6 +28,7 @@ export interface CreateJobInput {
   source_buffer: Buffer;
   source_filename: string;
   source_mime_type?: string;
+  /** May be empty for files that name their own languages (.txlf, XLIFF, SDL). */
   source_lang: string;
   target_lang: string;
   reference?: string;
@@ -44,6 +47,14 @@ export interface CreateJobInput {
    * the client's default applies, and a job with no client gets false.
    */
   third_party_ai_allowed?: boolean;
+  project_id?: string | null;
+  /** Offer QA before delivery. Omit for the database default. */
+  qa_enabled?: boolean;
+  /**
+   * Keep translations that came with the file exactly as they are. Migration
+   * packages set this: their own comparison repairs the tags and says so.
+   */
+  keep_file_targets?: boolean;
   /** Extra job details kept on jobs.meta (document_type, order_number). */
   meta?: Record<string, unknown>;
 }
@@ -54,6 +65,11 @@ export interface CreateJobResult {
   segments: number;
   words: number;
   source_format: SupportedFormat;
+  source_lang: string;
+  target_lang: string;
+  /** Rows whose translation came without its tags: put right, and still to check by hand. */
+  tags_placed: number;
+  tags_to_check: number;
 }
 
 /**
@@ -62,7 +78,7 @@ export interface CreateJobResult {
  * inserts job + segments + resource attachments.
  */
 export async function createJobFromBuffer(input: CreateJobInput): Promise<CreateJobResult> {
-  if (input.source_lang === input.target_lang) {
+  if (input.source_lang && input.source_lang === input.target_lang) {
     throw new Error("Source and target languages must differ.");
   }
   if (!input.source_buffer || input.source_buffer.length === 0) {
@@ -225,6 +241,22 @@ export async function createJobFromBuffer(input: CreateJobInput): Promise<Create
     if (segments.length === 0) throw new Error("No translatable text found in the source.");
   }
 
+  if (!actualSource || !actualTarget) throw new Error("Choose the source and target language for this file.");
+
+  // A translation that came with the file must carry the source's tags.
+  let tagsPlaced = 0;
+  let tagsToCheck = 0;
+  if (preTargets && !input.keep_file_targets) {
+    for (const s of segments) {
+      const pre = preTargets.get(s.seq);
+      if (!pre) continue;
+      const placed = placeTags(s.source_text, pre.text, tagKinds(segmentTags?.get(s.seq)));
+      if (!placed.sure) tagsToCheck += 1;
+      else if (placed.text !== pre.text) tagsPlaced += 1;
+      preTargets.set(s.seq, { text: placed.text, status: placed.sure ? pre.status : "draft" });
+    }
+  }
+
   const wordTotal = totalWords(segments);
   const reference = (input.reference && input.reference.trim()) || generateJobReference();
 
@@ -253,6 +285,8 @@ export async function createJobFromBuffer(input: CreateJobInput): Promise<Create
       reviewer_id: input.reviewer_id ?? null,
       qa_profile_id: input.qa_profile_id ?? null,
       deadline: input.deadline ?? null,
+      project_id: input.project_id ?? null,
+      ...(input.qa_enabled === undefined ? {} : { qa_enabled: input.qa_enabled }),
     })
     .select("id, reference")
     .single();
@@ -263,7 +297,7 @@ export async function createJobFromBuffer(input: CreateJobInput): Promise<Create
   if (jobErr || !job) throw new Error(`Job insert failed: ${jobErr?.message ?? "unknown"}`);
 
   const jobId = job.id;
-  const storagePath = `jobs/${jobId}/source/${input.source_filename}`;
+  const storagePath = `jobs/${jobId}/source/${safeName(input.source_filename)}`;
 
   const { error: uploadErr } = await supabase.storage
     .from(STORAGE_BUCKET)
@@ -359,5 +393,9 @@ export async function createJobFromBuffer(input: CreateJobInput): Promise<Create
     segments: segments.length,
     words: wordTotal,
     source_format: format,
+    source_lang: actualSource,
+    target_lang: actualTarget,
+    tags_placed: tagsPlaced,
+    tags_to_check: tagsToCheck,
   };
 }

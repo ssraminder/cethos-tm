@@ -7,6 +7,7 @@ const navItems: Omit<NavItem, "active">[] = [
   { label: "Projects",     href: "/pm/projects" },
   { label: "Jobs",         href: "/pm/jobs" },
   { label: "Create job",   href: "/pm/jobs/new" },
+  { label: "Migrations",   href: "/pm/migrations" },
   { label: "Translators",  href: "/pm/translators" },
   { label: "Concordance",  href: "/pm/concordance" },
   { label: "Reports",      href: "/pm/reports" },

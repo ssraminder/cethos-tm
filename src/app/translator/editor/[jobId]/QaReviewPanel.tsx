@@ -6,6 +6,7 @@ import {
   rejectFindingAction,
   editAndResolveFindingAction,
   confirmDelivery,
+  applyTagSuggestionsAction,
 } from "./qa-actions";
 
 export interface QaReviewFinding {
@@ -87,6 +88,16 @@ export function QaReviewPanel({
     });
   }
 
+  const tagFindings = findings.filter((f) => f.rule.startsWith("tag_"));
+  const tagFixes = tagFindings.filter((f) => f.suggested_target).length;
+  function onFixTags() {
+    runAction("tags", async () => {
+      const res = await applyTagSuggestionsAction(jobId);
+      if (res.ok && res.byHand.length > 0) setError(`Tags fixed in ${res.fixed} row${res.fixed === 1 ? "" : "s"}. Place them by hand in row${res.byHand.length === 1 ? "" : "s"} ${res.byHand.slice(0, 10).join(", ")}: use Edit & save.`);
+      return res;
+    });
+  }
+
   const counts = { critical: 0, major: 0, minor: 0 };
   for (const f of findings) counts[f.severity]++;
 
@@ -98,6 +109,17 @@ export function QaReviewPanel({
           {counts.critical} critical · {counts.major} major · {counts.minor} minor
         </span>
         <div className="flex-1" />
+        {tagFixes > 0 && (
+          <button
+            type="button"
+            onClick={onFixTags}
+            disabled={pendingId === "tags"}
+            title="Put the formatting tags in place as shown under Suggested. The words do not change."
+            className="px-3 py-1.5 text-xs font-semibold rounded border border-[color:var(--color-teal-200)] bg-[color:var(--color-bg-blue)] text-[color:var(--color-teal-700)] disabled:opacity-50"
+          >
+            {pendingId === "tags" ? "Fixing tags…" : `Fix tags (${tagFixes})`}
+          </button>
+        )}
         <button
           type="button"
           onClick={onConfirmDelivery}

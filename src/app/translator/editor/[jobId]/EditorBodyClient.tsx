@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import type { TagKinds } from "@/lib/jobs/tags";
 import { SegmentRow, type QaFindingDisplay } from "./SegmentRow";
 import { RightAside } from "./RightAside";
 import { ImagePane, type ImagePageView, type ImageRegionView } from "./ImagePane";
 import { TxlfPreviewPane, type PreviewSegment } from "./TxlfPreviewPane";
 import type { TxlfPreviewModel } from "@/lib/ecoa/txlf-preview";
 import type { TmMatch } from "@/lib/tm/match";
+import type { RowCommentView, RowMigration } from "./RowExtras";
 import type { TermHit } from "@/lib/termbase/hits";
 
 /**
@@ -24,6 +26,7 @@ export interface SegmentForClient {
   target_text: string;
   status: "untranslated" | "draft" | "translated" | "reviewed" | "locked";
   word_count: number;
+  tag_kinds?: TagKinds;
   target_origin?:
     | "human"
     | "mt"
@@ -31,6 +34,8 @@ export interface SegmentForClient {
     | "tm"
     | "tm_edited"
     | "copied_source"
+    | "prepared"
+    | "prepared_edited"
     | null;
 }
 
@@ -51,6 +56,8 @@ export function EditorBodyClient({
   targetLangCode,
   sourceRtl,
   targetRtl,
+  migrationById,
+  commentsById,
 }: {
   jobId: string;
   readOnly: boolean;
@@ -71,6 +78,9 @@ export function EditorBodyClient({
   targetLangCode: string;
   sourceRtl: boolean;
   targetRtl: boolean;
+  /** Set for files in a migration package. */
+  migrationById?: Record<string, RowMigration> | null;
+  commentsById?: Record<string, RowCommentView[]> | null;
 }) {
   const [active, setActive] = useState<{ id: string; source_text: string } | null>(
     null,
@@ -150,7 +160,7 @@ export function EditorBodyClient({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-[40px_36px_1fr_1fr] gap-3 px-3 py-2 bg-[color:var(--color-slate-50)] text-[10px] uppercase font-bold tracking-wide text-[color:var(--color-slate-500)] sticky top-0 z-10 border-b border-[color:var(--color-border)]">
+              <div className="grid grid-cols-[40px_36px_minmax(0,1fr)_minmax(0,1fr)] gap-3 px-3 py-2 bg-[color:var(--color-slate-50)] text-[10px] uppercase font-bold tracking-wide text-[color:var(--color-slate-500)] sticky top-0 z-10 border-b border-[color:var(--color-border)]">
                 <div>#</div>
                 <div></div>
                 <div>{sourceLangLabel}</div>
@@ -175,6 +185,8 @@ export function EditorBodyClient({
                   targetRtl={targetRtl}
                   selected={(isImageJob || previewOpen) && active?.id === s.id}
                   onActivate={(seg) => setActive(seg)}
+                  migration={migrationById?.[s.id] ?? null}
+                  comments={commentsById ? commentsById[s.id] ?? [] : undefined}
                   imageField={isImageJob && excludedById.has(s.id) ? { excluded: excludedById.get(s.id)! } : null}
                 />
               ))}

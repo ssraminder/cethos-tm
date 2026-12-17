@@ -1,3 +1,5 @@
+import { checkTags, tagKinds, wordsOnly } from "@/lib/jobs/tags";
+
 export type QaSeverity = "critical" | "major" | "minor";
 
 export interface QaRule {
@@ -11,6 +13,8 @@ export interface QaFinding {
   rule: string;
   severity: QaSeverity;
   message: string;
+  /** The same translation with the problem put right, when that is known. */
+  suggested_target?: string | null;
 }
 
 export interface SegmentSnapshot {
@@ -48,8 +52,9 @@ const RULES: Record<string, RuleFn> = {
 
   number_mismatch: (seg) => {
     if (!seg.target_text.trim()) return [];
-    const src = (seg.source_text.match(NUMBER_RE) ?? []).slice().sort();
-    const tgt = (seg.target_text.match(NUMBER_RE) ?? []).slice().sort();
+    // The numbers inside {1}, {2} are tag names; tags have their own check.
+    const src = (wordsOnly(seg.source_text).match(NUMBER_RE) ?? []).slice().sort();
+    const tgt = (wordsOnly(seg.target_text).match(NUMBER_RE) ?? []).slice().sort();
     if (src.join("|") === tgt.join("|")) return [];
     return [{
       segment_id: seg.id, rule: "number_mismatch", severity: "major",
@@ -91,30 +96,6 @@ const RULES: Record<string, RuleFn> = {
     ? [{ segment_id: seg.id, rule: "double_space", severity: "minor", message: "Target contains double spaces." }]
     : [],
 
-  tag_mismatch: (seg) => {
-    if (!seg.target_text.trim()) return [];
-    const ids = (s: string) => {
-      const set = new Set<number>();
-      const re = /\{(\d+)\}/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(s)) !== null) set.add(Number(m[1]));
-      return set;
-    };
-    const src = ids(seg.source_text);
-    if (src.size === 0) return [];
-    const tgt = ids(seg.target_text);
-    const missing = [...src].filter((x) => !tgt.has(x));
-    const extra = [...tgt].filter((x) => !src.has(x));
-    if (missing.length === 0 && extra.length === 0) return [];
-    const parts: string[] = [];
-    if (missing.length) parts.push(`missing: ${missing.map((n) => `{${n}}`).join(", ")}`);
-    if (extra.length) parts.push(`extra: ${extra.map((n) => `{${n}}`).join(", ")}`);
-    return [{
-      segment_id: seg.id, rule: "tag_mismatch", severity: "critical",
-      message: `Inline tags differ — ${parts.join("; ")}.`,
-    }];
-  },
-
   forbidden_term: (seg, _p, ctx) => {
     const hits = (ctx.forbiddenTermHits ?? []).filter((h) => h.segment_id === seg.id && h.target_status === "forbidden");
     if (hits.length === 0 || !seg.target_text) return [];
@@ -131,6 +112,12 @@ const RULES: Record<string, RuleFn> = {
     return findings;
   },
 };
+
+/** Runs on every job, whatever its QA profile says: a wrong tag breaks the client's file. */
+export function tagFinding(seg: SegmentSnapshot & { meta?: unknown }): QaFinding | null {
+  const p = checkTags(seg.source_text, seg.target_text ?? "", tagKinds((seg.meta as { tags?: unknown } | null)?.tags));
+  return p && { segment_id: seg.id, rule: p.inventory ? "tag_mismatch" : "tag_placement", severity: p.severity, message: p.message };
+}
 
 export function runRulesForSegments(
   rules: QaRule[],

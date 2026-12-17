@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { saveSegmentAction, getMtAction } from "./actions";
 import { setFieldExcludedAction } from "./image-actions";
 import type { TmMatch } from "@/lib/tm/match";
 import type { TermHit } from "@/lib/termbase/hits";
 import type { MtSuggestion } from "@/lib/mt";
+import { checkTags, hasTags, placeTags, type TagKinds } from "@/lib/jobs/tags";
 import { TM_INSERT_EVENT } from "./RightAside";
+import { MigrationPanel, RowComments, type RowCommentView, type RowMigration } from "./RowExtras";
 
 interface Segment {
   id: string;
@@ -16,6 +18,8 @@ interface Segment {
   target_text: string;
   status: "untranslated" | "draft" | "translated" | "reviewed" | "locked";
   word_count: number;
+  /** Which of the source's tags open, close or stand alone. */
+  tag_kinds?: TagKinds;
   target_origin?:
     | "human"
     | "mt"
@@ -23,6 +27,8 @@ interface Segment {
     | "tm"
     | "tm_edited"
     | "copied_source"
+    | "prepared"
+    | "prepared_edited"
     | null;
 }
 
@@ -55,6 +61,16 @@ const originBadge: Partial<
     label: "copied source",
     className: "bg-[color:var(--color-slate-200)] text-[color:var(--color-slate-700)]",
     title: "Source copied verbatim into target",
+  },
+  prepared: {
+    label: "Prepared draft",
+    className: "bg-[color:var(--color-amber-100)] text-[color:var(--color-amber-800)]",
+    title: "Prepared for you to check. It is not final until you confirm it.",
+  },
+  prepared_edited: {
+    label: "Draft, edited",
+    className: "bg-[color:var(--color-slate-100)] text-[color:var(--color-slate-700)]",
+    title: "Started from a prepared draft, then edited",
   },
 };
 
@@ -173,6 +189,8 @@ export function SegmentRow({
   selected,
   onActivate,
   imageField,
+  migration,
+  comments,
 }: {
   segment: Segment;
   readOnly: boolean;
@@ -205,6 +223,10 @@ export function SegmentRow({
    * print): not translated, skipped by QA, left out of the certified copy.
    */
   imageField?: { excluded: boolean } | null;
+  /** Set for rows of a migration package: the paper text and what the check found. */
+  migration?: RowMigration | null;
+  /** Row comments; undefined hides them. */
+  comments?: RowCommentView[];
 }) {
   const router = useRouter();
   const [bgPending, startBg] = useTransition();
@@ -242,8 +264,28 @@ export function SegmentRow({
     origin: Origin;
   } | null>(null);
 
+  // The stored row changed from outside this box (Fix tags, a QA fix, a
+  // refresh): show it, unless something is being typed here.
+  const [stored, setStored] = useState({ text: segment.target_text, status: segment.status });
+  if (stored.text !== segment.target_text || stored.status !== segment.status) {
+    if (target.trim() === stored.text.trim() && !isPending) {
+      setTarget(segment.target_text);
+      setStatus(segment.status);
+    }
+    setStored({ text: segment.target_text, status: segment.status });
+  }
+
+  const tagProblem = useMemo(
+    () => (excluded ? null : checkTags(segment.source_text, target, segment.tag_kinds)),
+    [excluded, segment.source_text, segment.tag_kinds, target],
+  );
+  /** Text from a memory or an engine rarely brings this row's tags; give it them. */
+  const withTags = (text: string) => placeTags(segment.source_text, text, segment.tag_kinds).text;
+
   function deriveOriginAfterEdit(value: string): Origin {
     if (pristine && value === pristine.text) return pristine.origin;
+    if (value === segment.target_text && segment.target_origin) return segment.target_origin;
+    if (origin === "prepared" || origin === "prepared_edited") return "prepared_edited";
     if (origin === "mt" || origin === "mt_edited") return "mt_edited";
     if (origin === "tm" || origin === "tm_edited") return "tm_edited";
     return "human";
@@ -259,7 +301,9 @@ export function SegmentRow({
       }
       setSavedAt(new Date().toLocaleTimeString());
       const wantConfirm = formData.get("confirm");
-      const trimmed = String(formData.get("target_text") ?? "").trim();
+      const trimmed = res.target;
+      // Confirming puts tags in place where that is certain; show what was saved.
+      if (trimmed !== String(formData.get("target_text") ?? "").trim()) setTarget(trimmed);
       setStatus(wantConfirm ? "translated" : trimmed ? "draft" : "untranslated");
     });
   }
@@ -276,22 +320,17 @@ export function SegmentRow({
     setPristine({ text: segment.source_text, origin: "copied_source" });
   }
 
-  // Append the source's inline-tag placeholders to the end of the target.
-  // Useful when the translator has typed the target and just needs to
-  // re-insert the {N} tags so the source/target tag inventories match
-  // (otherwise the deterministic tag_mismatch QA rule fires).
-  const sourceTagIds = (segment.source_text.match(/\{\d+\}/g) ?? []).filter(
-    (v, i, arr) => arr.indexOf(v) === i,
-  );
-  function copyTagsToTarget() {
-    if (readOnly || sourceTagIds.length === 0) return;
-    const present = new Set((target.match(/\{\d+\}/g) ?? []));
-    const missing = sourceTagIds.filter((t) => !present.has(t));
-    if (missing.length === 0) return;
-    const sep = target.length > 0 && !/\s$/.test(target) ? " " : "";
-    const next = `${target}${sep}${missing.join(" ")}`;
+  // Give the target the source's tags, each where it belongs. Only the tags
+  // change. In an empty target they go in on their own, ready to type between.
+  function putTags() {
+    if (readOnly) return;
+    if (!target.trim()) {
+      setTarget((segment.source_text.match(/\{\d+\}/g) ?? []).join(""));
+      return;
+    }
+    const next = withTags(target);
     setTarget(next);
-    setOrigin((o) => (o === "tm" || o === "mt" || o === "copied_source" ? `${o}_edited` as typeof o : o ?? "human"));
+    setOrigin(deriveOriginAfterEdit(next));
   }
 
   // Auto-insert a 100% TM match into the target if the target is empty.
@@ -303,9 +342,10 @@ export function SegmentRow({
     if (readOnly) return;
     if (!topMatch || topMatch.score < 1) return;
     if (target.trim().length > 0) return;
-    setTarget(topMatch.target_text);
+    const text = withTags(topMatch.target_text);
+    setTarget(text);
     setOrigin("tm");
-    setPristine({ text: topMatch.target_text, origin: "tm" });
+    setPristine({ text, origin: "tm" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -336,40 +376,31 @@ export function SegmentRow({
     else setError(res.error);
   }
 
-  function insertMt(andConfirm = false) {
-    if (!mt) return;
-    setTarget(mt.target_text);
-    setOrigin("mt");
-    setPristine({ text: mt.target_text, origin: "mt" });
+  function insertText(source: string, from: "mt" | "tm", andConfirm: boolean) {
+    const text = withTags(source);
+    setTarget(text);
+    setOrigin(from);
+    setPristine({ text, origin: from });
     if (readOnly) return;
     const fd = new FormData();
     fd.append("segment_id", segment.id);
-    fd.append("target_text", mt.target_text);
-    fd.append("origin", "mt");
+    fd.append("target_text", text);
+    fd.append("origin", from);
     if (andConfirm) fd.append("confirm", "1");
     submit(fd);
   }
-
-  function insertMatch(m: TmMatch, andConfirm = false) {
-    setTarget(m.target_text);
-    setOrigin("tm");
-    setPristine({ text: m.target_text, origin: "tm" });
-    if (readOnly) return;
-    const fd = new FormData();
-    fd.append("segment_id", segment.id);
-    fd.append("target_text", m.target_text);
-    fd.append("origin", "tm");
-    if (andConfirm) fd.append("confirm", "1");
-    submit(fd);
-  }
+  const insertMt = (andConfirm = false) => { if (mt) insertText(mt.target_text, "mt", andConfirm); };
+  const insertMatch = (m: TmMatch, andConfirm = false) => insertText(m.target_text, "tm", andConfirm);
 
   const meta = statusStyle[status];
+  // Tags are checked live below the box, so a stored tag finding is not repeated.
+  const otherFindings = qaFindings.filter((f) => !f.rule.startsWith("tag_"));
 
   return (
     <div
       data-seg-id={segment.id}
       className={[
-        "grid grid-cols-[40px_36px_1fr_1fr] gap-3 px-3 py-3 border-b border-[color:var(--color-border-soft)] transition",
+        "grid grid-cols-[40px_36px_minmax(0,1fr)_minmax(0,1fr)] gap-3 px-3 py-3 border-b border-[color:var(--color-border-soft)] transition",
         active || selected ? "bg-[color:var(--color-bg-blue)]/40" : "bg-white hover:bg-[color:var(--color-slate-50)]",
         status === "translated" || status === "reviewed" ? "border-l-[3px] border-l-[color:var(--color-emerald-500)]" : "",
       ].join(" ")}
@@ -493,9 +524,9 @@ export function SegmentRow({
       </div>
 
       <form action={submit} className="flex flex-col gap-2">
-        {qaFindings.length > 0 && (
+        {otherFindings.length > 0 && (
           <ul className="space-y-1">
-            {qaFindings.slice(0, 3).map((f, i) => (
+            {otherFindings.slice(0, 3).map((f, i) => (
               <li key={`${f.rule}-${i}`} className={[
                 "text-[11px] rounded border px-2 py-1 font-sans",
                 f.severity === "critical" ? "border-[color:var(--color-rose-200)] bg-[color:var(--color-rose-50)] text-[color:var(--color-rose-600)]"
@@ -513,17 +544,8 @@ export function SegmentRow({
         <input
           type="hidden"
           name="origin"
-          value={
-            target.trim().length === 0
-              ? ""
-              : (pristine && target === pristine.text)
-              ? pristine.origin
-              : (origin === "mt" || origin === "mt_edited")
-              ? "mt_edited"
-              : (origin === "tm" || origin === "tm_edited")
-              ? "tm_edited"
-              : "human"
-          }
+          // Empty = leave the stored origin alone (text that came with the file).
+          value={target.trim().length === 0 ? "" : origin ?? ""}
         />
         <textarea
           name="target_text"
@@ -550,6 +572,19 @@ export function SegmentRow({
             targetRtl ? "text-right" : "",
           ].join(" ")}
         />
+        {tagProblem && (
+          <div
+            role="status"
+            className={`text-[11px] rounded border px-2 py-1 font-sans flex items-start justify-between gap-2 ${tagProblem.severity === "critical"
+              ? "border-[color:var(--color-rose-200)] bg-[color:var(--color-rose-50)] text-[color:var(--color-rose-600)]"
+              : "border-[color:var(--color-amber-100)] bg-[color:var(--color-amber-50)] text-[color:var(--color-amber-800)]"}`}
+          >
+            <span><span className="font-bold">Tags:</span> {tagProblem.message}</span>
+            {!readOnly && withTags(target) !== target && (
+              <button type="button" onClick={putTags} disabled={isPending} className="shrink-0 font-bold underline">Fix tags</button>
+            )}
+          </div>
+        )}
         {origin && originBadge[origin] && (
           <div className="flex items-center gap-1.5">
             <span
@@ -577,7 +612,7 @@ export function SegmentRow({
               {!error && savedAt && status !== "translated" && <span>Saved {savedAt}</span>}
               {!error && !savedAt && isPending && <span>Saving…</span>}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={copySourceToTarget}
@@ -587,15 +622,15 @@ export function SegmentRow({
               >
                 Copy source
               </button>
-              {sourceTagIds.length > 0 && (
+              {hasTags(segment.source_text) && !target.trim() && (
                 <button
                   type="button"
-                  onClick={copyTagsToTarget}
+                  onClick={putTags}
                   disabled={isPending}
                   className="px-2 py-1 text-xs font-semibold rounded border border-[color:var(--color-teal-200)] bg-[color:var(--color-bg-blue)] text-[color:var(--color-teal-700)] hover:bg-[color:var(--color-teal-100)]"
-                  title={`Copy ${sourceTagIds.length} formatting tag${sourceTagIds.length === 1 ? "" : "s"} from source into target`}
+                  title="Put the source's tags into the empty translation, ready to type between"
                 >
-                  Copy tags ({sourceTagIds.length})
+                  Copy tags
                 </button>
               )}
               {topMatch && (
@@ -627,7 +662,13 @@ export function SegmentRow({
             </div>
           </div>
         )}
+        {comments && <RowComments segmentId={segment.id} comments={comments} />}
       </form>
+      {migration && (
+        <div className="col-start-3 col-span-2 min-w-0">
+          <MigrationPanel m={migration} current={target} targetLang={targetLangCode} targetRtl={targetRtl} />
+        </div>
+      )}
     </div>
   );
 }

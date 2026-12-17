@@ -16,11 +16,12 @@ keep jobs flowing, watch deadlines, and step in when QA finds something.
 6. [Job detail — the workhorse page](#job-detail--the-workhorse-page)
 7. [Creating a job manually](#creating-a-job-manually)
 8. [File formats and round-trip export](#file-formats-and-round-trip-export)
-9. [QA and the Deliver pipeline](#qa-and-the-deliver-pipeline)
-10. [Translators](#translators)
-11. [Concordance](#concordance)
-12. [Reports](#reports)
-13. [Common workflows](#common-workflows)
+9. [eCOA migrations](#ecoa-migrations)
+10. [QA and the Deliver pipeline](#qa-and-the-deliver-pipeline)
+11. [Translators](#translators)
+12. [Concordance](#concordance)
+13. [Reports](#reports)
+14. [Common workflows](#common-workflows)
 
 ---
 
@@ -41,8 +42,8 @@ you a known OTP via `node scripts/issue-test-otp.cjs <your-email> 111111`
 
 ## The PM shell
 
-Six sidebar items: **Dashboard**, **Jobs**, **Create job**, **Translators**,
-**Concordance**, **Reports**. The shell is identical to admin's — same top
+The sidebar: **Dashboard**, **Projects**, **Jobs**, **Create job**,
+**Migrations**, **Translators**, **Concordance**, **Reports**, **Training**. The shell is identical to admin's — same top
 bar, breadcrumb, sign-out button at the bottom of the sidebar.
 
 ---
@@ -107,9 +108,31 @@ translators/reviewers who can be assigned to jobs in this project).
 > particular PM, ask an admin to add explicit assignments — once any PM is
 > assigned, the project switches from "open to all" to "explicit-list-only".
 
-The **`+ New job in this project`** button opens the create-job page with
-this project pre-selected and the translator dropdown narrowed to the
-vendor pool (if defined).
+### Add several files at once
+
+![Files in a project](/training/pm/14-project-files.png)
+
+Use **Add files** on the project page to upload any number of files together.
+
+1. Choose the settings first: languages, linguist, deadline, QA. They apply
+   to every file you add next. `.txlf`, XLIFF and SDL files carry their own
+   languages. Word, Excel and other files need you to choose them.
+2. Leave **Allow third-party AI** off unless the client permits it.
+3. Drop the files in the box, or choose them. A `.zip` is opened for you.
+4. Keep the page open until every file shows its row and word count. A file
+   with a name already in the project is not added again.
+
+Each file becomes its own job. **Files in this project** shows how many rows
+are confirmed and where tags are still wrong. From there you can:
+
+- **Assign all not started** to one linguist, by language
+- **Open editor**, then move with **Previous file** and **Next file**
+- **Download all (.zip)**: every file in its original format with the
+  translations written in. `NOT INCLUDED.txt` inside lists any file that has
+  to be downloaded from its own job page.
+
+**`+ New job with more options`** opens the create-job page for one file,
+with this project selected.
 
 ---
 
@@ -250,9 +273,27 @@ directly. Pre-existing target text is loaded as `draft` (or
 `translated` if the XLIFF marked it final).
 
 Inline formatting markers appear in the editor as `{1}`, `{2}` chips
-the translator must preserve in their target. The deterministic
-`tag_mismatch` QA rule flags any drift. A **Copy tags** button next to
-each target makes preserving them one click.
+the translator must preserve in their target.
+
+### Formatting tags
+
+Every translation must have the same tags as its source, around the same
+words. Cethos CAT takes care of this at each step:
+
+| Step | What happens |
+|---|---|
+| Upload | Translations that arrive without their tags get them back. Where the right place is not certain, the row is set to draft. |
+| Editor | A warning under the row says what is wrong. **Fix tags** puts them in place, for one row or the whole file. |
+| QA | Tags are always checked, whatever the QA profile says. The finding shows the corrected text. |
+| Delivery | Refused while tags are missing, extra or in the wrong place. The message names the rows. |
+
+![Fix tags in QA review](/training/pm/15-qa-fix-tags.png)
+
+Most fixes follow a fixed rule. Where the tagged words have moved in the
+sentence, Claude can place them, but only on jobs with **Allow third-party
+AI** on. It may move tags only: an answer that changes any word is thrown
+away. Those rows become drafts for the linguist to confirm, or suggestions
+in QA review. With the setting off, such rows are listed to place by hand.
 
 ---
 
@@ -294,6 +335,82 @@ structure so you can ship the finished translation back in the
   booleans, null, and structure stay byte-identical on round-trip.
   ICU-style placeholders (`{name}`, `{count}`) are preserved as
   literal text in segments — the translator translates around them.
+
+---
+
+## eCOA migrations
+
+`/pm/migrations`
+
+Use a migration package when a client sends GlobalLink `.txlf` files for
+eCOA screens together with a validated paper translation. One package holds
+all the files for **one target language**.
+
+![Migrations list](/training/pm/11-migrations-list.png)
+
+### What you need from the client
+
+- the `.txlf` files;
+- the paper English and the validated translation, as `.docx`;
+- the XCompare reports (`.xlsx`), if the client sent them.
+
+### 1. Create the package
+
+![New migration package](/training/pm/12-migration-new.png)
+
+Click **New package**. Give it the client's project number and language,
+and choose the target language. Choose the client too: it decides whether AI
+drafting is allowed. Leave **Linguist** on **Choose later** if you want to
+look at the comparison before the linguist sees the files.
+
+### 2. Add the files
+
+![Migration package](/training/pm/13-migration-package.png)
+
+Drop everything in the **Add files** box. A `.zip` is opened for you. Each
+screen file is paired with its paper documents by name and compared at once.
+
+Check the **Checked against** column. If a file has the wrong document, or
+none, correct it under **Reference documents**, click **Save**, then
+**Compare again**.
+
+### 3. Read the result
+
+| Count | Meaning |
+| --- | --- |
+| **Match reference** | The text in the file equals the validated translation. |
+| **Changed from file** | The text differed, or tags were missing. It was replaced with the validated wording. |
+| **Need a linguist** | No exact validated wording was found, or the row has a warning. |
+
+This is our own check, done with the files you added. It does not replace
+the client's XCompare: run that in the client's system when they ask for it.
+
+### 4. Draft the open rows (optional)
+
+**Draft open rows with AI** writes a first version for rows that are still
+empty, based on the validated documents. The linguist checks every one.
+
+The button works only when AI drafting is on for the package. It sends the
+open rows and reference text to Claude, so use it **only when the client has
+agreed in writing** to third-party AI. If the client's setting is off, leave
+it off; the linguist translates those rows.
+
+### 5. Send it to the linguist
+
+Write the **Instructions for the linguist**, choose the linguist and click
+**Save linguist**. The package appears in their inbox. If they prefer Excel,
+they can download and upload it themselves, or you can send them the file
+from **Download Excel**.
+
+Rows with a comment can be found with the **Comments** filter when you open
+a file.
+
+### 6. Return the files to the client
+
+When every file says **Delivered**, click **Download TXLF files**. You get
+the client's original files with the new text in them. If a row has
+the wrong formatting tags, the package page lists the file and row in a
+yellow box. Have it fixed before you send the files.
 
 ---
 
@@ -429,7 +546,7 @@ is hidden — the translator only sees Deliver.
 
 ### Phase 1 — Deterministic QA (free, instant)
 
-- Placeholder/tag integrity, number/URL/email carry-through, length
+- Tag placement (always on, with a suggested fix), number/URL/email carry-through, length
   ratio, double-space, forbidden-term hits, untranslated, empty target.
 - Findings written to `qa_findings` with `source = 'deterministic'`.
 - If any critical finding is produced, Phase 2 is skipped — the

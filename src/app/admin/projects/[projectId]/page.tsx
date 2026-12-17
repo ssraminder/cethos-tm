@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader, KpiCard } from "@/components/AppShell";
+import { ProjectFiles } from "@/app/pm/projects/[projectId]/ProjectFiles";
 import { getServiceClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/current-user";
 import { updateProjectAction, assignPmAction, removePmAction, assignVendorAction, removeVendorAction } from "../actions";
@@ -10,7 +11,7 @@ export default async function ProjectDetail({
   searchParams,
 }: {
   params: Promise<{ projectId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; assigned?: string }>;
 }) {
   const me = await requireRole(["admin", "pm"]);
   const { projectId } = await params;
@@ -28,7 +29,7 @@ export default async function ProjectDetail({
     supabase.from("clients").select("id, name").eq("active", true).order("name"),
     supabase.from("project_pms").select("pm_id, profiles!inner(id, email, full_name)").eq("project_id", projectId),
     supabase.from("project_vendors").select("vendor_id, profiles!inner(id, email, full_name, role)").eq("project_id", projectId),
-    supabase.from("jobs").select("id, reference, status, assigned_to, source_lang, target_lang, deadline, created_at").eq("project_id", projectId).order("created_at", { ascending: false }),
+    supabase.from("jobs").select("id").eq("project_id", projectId),
     supabase.from("profiles").select("id, email, full_name").eq("role", "pm").eq("status", "active").order("full_name"),
     supabase.from("profiles").select("id, email, full_name, role").in("role", ["translator", "reviewer"]).eq("status", "active").order("full_name"),
   ]);
@@ -56,6 +57,8 @@ export default async function ProjectDetail({
         <KpiCard label="PMs" value={pmIds.size === 0 ? "All" : String(pmIds.size)} hint={pmIds.size === 0 ? "No explicit assignment — every PM sees this" : undefined} />
         <KpiCard label="Vendor pool" value={vendorIds.size === 0 ? "Any" : String(vendorIds.size)} hint={vendorIds.size === 0 ? "Any translator can be assigned" : undefined} />
       </div>
+
+      <ProjectFiles projectId={projectId} assigned={sp.assigned} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         {/* Edit metadata */}
@@ -201,40 +204,6 @@ export default async function ProjectDetail({
           </form>
         ) : (
           <p className="text-xs text-[color:var(--color-slate-500)]">All translators/reviewers are already in the pool.</p>
-        )}
-      </div>
-
-      {/* Jobs */}
-      <div className="bg-white rounded-xl border border-[color:var(--color-border)] overflow-hidden">
-        <div className="px-5 py-3 flex items-center justify-between border-b border-[color:var(--color-border-soft)]">
-          <div className="text-[10px] uppercase tracking-wider font-bold text-[color:var(--color-slate-500)]">Jobs in this project</div>
-          <Link href={`/pm/jobs/new?project=${project.id}`} className="text-xs font-semibold text-[color:var(--color-teal-700)] hover:underline">+ Add a job</Link>
-        </div>
-        {(jobs ?? []).length === 0 ? (
-          <div className="p-6 text-sm text-[color:var(--color-slate-500)] text-center">No jobs yet. Create one from the PM panel.</div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-[color:var(--color-slate-50)] text-[color:var(--color-slate-500)] text-xs uppercase tracking-wide">
-              <tr>
-                <th className="text-left px-4 py-2 font-bold">Reference</th>
-                <th className="text-left px-4 py-2 font-bold">Pair</th>
-                <th className="text-left px-4 py-2 font-bold">Status</th>
-                <th className="text-left px-4 py-2 font-bold">Deadline</th>
-                <th className="text-left px-4 py-2 font-bold"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {jobs!.map((j) => (
-                <tr key={j.id} className="border-t border-[color:var(--color-border-soft)]">
-                  <td className="px-4 py-2 mono">{j.reference}</td>
-                  <td className="px-4 py-2">{j.source_lang} → {j.target_lang}</td>
-                  <td className="px-4 py-2 capitalize">{j.status.replace("_", " ")}</td>
-                  <td className="px-4 py-2 text-xs text-[color:var(--color-slate-500)]">{j.deadline ? new Date(j.deadline).toLocaleString() : "—"}</td>
-                  <td className="px-4 py-2"><Link href={`/pm/jobs/${j.id}`} className="text-[color:var(--color-teal-700)] font-semibold">Open →</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         )}
       </div>
     </>
