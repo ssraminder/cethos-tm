@@ -12,6 +12,7 @@
  *
  * Pure: no database, no files, no outside services.
  */
+import { diffTracked, wordsOnly } from "./tracked";
 import { checkTags, placeTags, type TagKinds } from "@/lib/jobs/tags";
 import { bag, bagScore, norm, placeholders, plain, sentences, similarity } from "./text";
 import type { PaperLine, ReportContent } from "./references";
@@ -270,7 +271,7 @@ export function compareRows(input: CompareInput): CompareRow[] {
     if (rep?.note.trim()) notes.push(`XCompare note: ${rep.note.trim()}`);
 
     return {
-      seq: u.seq, similarity: sim, paperSource: paper, tracked: rep?.tracked ?? "", reference, caseNo, action,
+      seq: u.seq, similarity: sim, paperSource: paper, tracked: rep?.tracked.trim() ? wordsOnly(rep.tracked) : sim !== null && sim > 0 && sim < 100 ? diffTracked(paper, u.source) : "", reference, caseNo, action,
       flags: [...flags], note: notes.join(" "), proposed,
     };
   });

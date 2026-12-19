@@ -348,11 +348,47 @@ all the files for **one target language**.
 
 ![Migrations list](/training/pm/11-migrations-list.png)
 
-### What you need from the client
+### What the client sends
 
-- the `.txlf` files;
-- the paper English and the validated translation, as `.docx`;
-- the XCompare reports (`.xlsx`), if the client sent them.
+You download one `.zip` from GlobalLink. Inside it:
+
+| Item | What it is | What you do with it |
+| --- | --- | --- |
+| **Instructions** folder | The client's instructions for this job, including the new-text word count. | Read all of it. |
+| One folder per language | The word count (**Analysis**) and the **Transcheck** report, the client's own automatic check. | Keep them. Do not change them. |
+| The package (`.glp`) | A zip file with a different ending. All the working files are in it. | Copy it, change the ending of the copy to `.zip`, and open it. |
+
+Inside the package:
+
+| Item | What it is | What you do with it |
+| --- | --- | --- |
+| `.txlf` files | The eCOA screens: one file per questionnaire and language. The English is inside; the translation may be empty, old or wrong. | The only files we change and give back. Take only your language (the code near the end of the name, such as `hi-IN`). |
+| `source_files` | The screens written out as a list (`.xlsx`), or screenshots. | Use them to see where a text sits on the screen. Never changed, never returned. |
+| `reference` | The paper English (`.docx`) at the top, and one folder per language with the validated translation. | Never change them. Copy from them only. |
+| Matching files (`.csv`) | Lists that say which paper belongs to which screen file. | Check that every questionnaire has a matched paper. If one has none, ask the client. |
+| Linguist guide (`.pdf`) | The client's guide for linguists. | Read it once and send it to the linguist with the job. |
+
+Points to watch:
+
+- A questionnaire can come twice, as **(mobile)** and **(onsite)**. They are
+  two files and both must be done.
+- Each reference file has a version and a date. The version can differ from
+  one language to the next, so never copy a version line across languages.
+- A questionnaire with no paper has an official digital file from its owner
+  (often `.xlsx`). That file is its reference.
+- The **XCompare report** (`.xlsx`) is not in the zip. Download it from the
+  client's XCompare tool if you want it in the package.
+
+### What goes into the package in the TM
+
+- the `.txlf` files for your language;
+- the paper English and the validated translation for your language, as
+  `.docx`;
+- the XCompare report (`.xlsx`), if you have it.
+
+The screens, the guide, the instructions and the matching files stay in your
+folder. The TM reads `.docx` documents only: if a reference is an older
+`.doc` file or an `.xlsx` file, ask your team lead before you go on.
 
 ### 1. Create the package
 
@@ -402,8 +438,30 @@ Write the **Instructions for the linguist**, choose the linguist and click
 they can download and upload it themselves, or you can send them the file
 from **Download Excel**.
 
+The Excel file and each row on the website show **What changed in the
+English**: removed words in red with a line through them, added words in
+green and underlined. Formatting tags are left out, so an empty cell means
+the words did not change. The client's own note for a row, from the XCompare
+report, is in **Client's note**. Rows compared before this was added show it
+after you click **Compare again**.
+
 Rows with a comment can be found with the **Comments** filter when you open
 a file.
+
+### QA errors in Excel
+
+Open the linguist view of the package and click **Run QA check**. It runs
+the rule checks (tags, empty rows, numbers, double spaces, forbidden terms)
+on every file and sends nothing outside the TM. If it finds errors, click
+**Download Excel with QA errors** and send that file to the linguist. The
+sheet **QA errors** lists one error per line; the linguist corrects the text
+there or answers **Not an error** with a reason, and sends the file back.
+
+Upload it under **Upload reviewed Excel**. Corrections are saved and
+confirmed, the files are checked again, and the page says how many errors
+were fixed, how many were answered and how many are still open. An answer
+of **Not an error** is kept as a comment on the row and the error does not
+come back on the next check. **Must fix** errors cannot be answered away.
 
 ### 6. Return the files to the client
 
@@ -411,6 +469,13 @@ When every file says **Delivered**, click **Download TXLF files**. You get
 the client's original files with the new text in them. If a row has
 the wrong formatting tags, the package page lists the file and row in a
 yellow box. Have it fixed before you send the files.
+
+Deliver in this order:
+
+1. **Our portal first.** Open the order in the Cethos portal, go to
+   **Workflow**, and upload the files on step 4, **Final Deliverable**.
+2. **Then the client's portal.** Upload the same files there and complete
+   the job.
 
 ---
 

@@ -2,12 +2,12 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { confirmMatchingAction, deliverAllAction, importWorkbookAction } from "./actions";
+import { confirmMatchingAction, deliverAllAction, importWorkbookAction, runQaCheckAction } from "./actions";
 
 const BTN = "px-3 py-2 text-sm font-semibold rounded-md disabled:opacity-50 disabled:cursor-not-allowed";
 const SECONDARY = `${BTN} border border-[color:var(--color-slate-200)] bg-white hover:bg-[color:var(--color-slate-50)]`;
 
-export function Tools({ packageId, matching, canDeliver, ready }: { packageId: string; matching: number; canDeliver: boolean; ready: number }) {
+export function Tools({ packageId, matching, canDeliver, ready, qaOpen, qaMustFix }: { packageId: string; matching: number; canDeliver: boolean; ready: number; qaOpen: number; qaMustFix: number }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [what, setWhat] = useState("");
@@ -31,7 +31,13 @@ export function Tools({ packageId, matching, canDeliver, ready }: { packageId: s
             return r.ok ? { ok: true, text: `${n(r.confirmed, "row")} confirmed.` } : { ok: false, text: r.error };
           })}>{pending && what === "confirm" ? "Confirming…" : `Confirm ${n(matching, "matching row")}`}</button>
         )}
-        <a href={`/api/migrations/${packageId}/workbook`} className={SECONDARY}>Download Excel</a>
+        <button type="button" disabled={pending} className={SECONDARY} onClick={() => run("qa", async () => {
+          const r = await runQaCheckAction(packageId);
+          if (!r.ok) return { ok: false, text: r.error };
+          const found = r.open === 0 ? "No errors found." : `${n(r.open, "error")} found, ${r.mustFix} of them must be fixed. Download the Excel file to see them on the sheet "QA errors".`;
+          return { ok: r.skipped.length === 0 && r.mustFix === 0, text: `${n(r.files, "file")} checked. ${found}${r.skipped.length ? " Not checked:" : ""}`, list: r.skipped };
+        })}>{pending && what === "qa" ? "Checking…" : "Run QA check"}</button>
+        <a href={`/api/migrations/${packageId}/workbook`} className={SECONDARY}>{qaOpen > 0 ? "Download Excel with QA errors" : "Download Excel"}</a>
         {canDeliver && (
           <button type="button" disabled={pending || ready === 0} className={`${BTN} bg-[color:var(--color-navy)] text-white`} onClick={() => run("deliver", async () => {
             const r = await deliverAllAction(packageId);
@@ -48,7 +54,7 @@ export function Tools({ packageId, matching, canDeliver, ready }: { packageId: s
           form.current?.reset();
           return {
             ok: r.problems.length === 0,
-            text: `${n(r.saved, "row")} saved, ${r.confirmed} of them confirmed. ${n(r.comments, "comment")} added.${r.problems.length ? ` ${n(r.problems.length, "row")} could not be used:` : ""}`,
+            text: `${n(r.saved, "row")} saved, ${r.confirmed} of them confirmed. ${n(r.comments, "comment")} added.${r.qa ? ` QA errors: ${r.qa.fixed} fixed, ${r.qa.answered} answered "Not an error", ${r.qa.open} still open (${r.qa.mustFix} must be fixed).` : ""}${r.problems.length ? ` ${n(r.problems.length, "row")} could not be used:` : ""}`,
             list: r.problems,
           };
         });
@@ -57,6 +63,11 @@ export function Tools({ packageId, matching, canDeliver, ready }: { packageId: s
         <input id="workbook" name="file" type="file" accept=".xlsx" required className="text-sm" />
         <button className={SECONDARY} disabled={pending}>{pending && what === "import" ? "Reading…" : "Upload"}</button>
       </form>
+      {qaOpen > 0 && (
+        <p className={`text-sm ${qaMustFix > 0 ? "text-[color:var(--color-rose-600)]" : "text-[color:var(--color-slate-500)]"}`}>
+          QA check: {n(qaOpen, "error")} open, {qaMustFix} must be fixed. They are on the sheet &quot;QA errors&quot; of the Excel file.
+        </p>
+      )}
       {message && (
         <div role="status" className={`text-sm ${message.ok ? "text-[color:var(--color-emerald-700)]" : "text-[color:var(--color-rose-600)]"}`}>
           {message.text}

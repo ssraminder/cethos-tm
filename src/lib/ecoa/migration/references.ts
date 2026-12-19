@@ -6,6 +6,7 @@
 import mammoth from "mammoth";
 import JSZip from "jszip";
 import { norm } from "./text";
+import { trackedFromCell } from "./tracked";
 
 export type ReferenceKind = "paper_source" | "paper_target" | "xcompare_report" | "instructions";
 
@@ -81,8 +82,14 @@ async function readSheets(buffer: Buffer): Promise<Map<string, Sheet>> {
   wb.eachSheet((ws) => {
     const rows: string[][] = [];
     const width = ws.columnCount;
-    ws.eachRow({ includeEmpty: false }, (row) => {
-      rows.push(Array.from({ length: width }, (_, i) => cellText(row.getCell(i + 1).value)));
+    // The tracked-changes column keeps which words were removed and which were added.
+    const head = Array.from({ length: width }, (_, i) => cellText(ws.getRow(1).getCell(i + 1).value).trim().toLowerCase());
+    const trackedCol = head.indexOf("tracked change(s)");
+    ws.eachRow({ includeEmpty: false }, (row, n) => {
+      rows.push(Array.from({ length: width }, (_, i) => {
+        const v = row.getCell(i + 1).value;
+        return (n > 1 && i === trackedCol ? trackedFromCell(v) : null) ?? cellText(v);
+      }));
     });
     out.set(ws.name.trim().toLowerCase(), { header: (rows[0] ?? []).map((h) => h.trim().toLowerCase()), rows: rows.slice(1) });
   });
