@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addCommentAction, resolveCommentAction } from "./comment-actions";
+import { hasTrackedMarks, parseTracked, splitClientNote } from "@/lib/ecoa/migration/tracked";
 
 export interface RowMigration {
   action: "keep" | "review" | "edit";
@@ -27,6 +28,8 @@ export function MigrationPanel({ m, current, targetLang, targetRtl }: { m: RowMi
   const fromFile = m.prefill.trim() && m.prefill.trim() !== current.trim() ? m.prefill : "";
   const showPaper = !!m.paper && (m.similarity ?? 0) < 100;
   const label = "text-[10px] text-[color:var(--color-slate-500)]";
+  const notes = splitClientNote(m.note);
+  const showTracked = hasTrackedMarks(m.tracked);
   return (
     <div className="font-sans whitespace-normal space-y-1.5" data-migration={m.action}>
       <div className="flex flex-wrap gap-1 text-[10px] font-semibold">
@@ -36,7 +39,18 @@ export function MigrationPanel({ m, current, targetLang, targetRtl }: { m: RowMi
       </div>
       {!settled && (
         <>
-          {m.note && <p className="text-xs text-[color:var(--color-slate-600)]">{m.note}</p>}
+          {notes.note && <p className="text-xs text-[color:var(--color-slate-600)]">{notes.note}</p>}
+          {notes.client && <p className="text-xs text-[color:var(--color-slate-700)]"><span className="font-semibold">Client's note: </span>{notes.client}</p>}
+          {showTracked && (
+            <div data-tracked>
+              <div className={label}>What changed in the English <span className="ml-1 line-through text-red-700">removed</span> <span className="ml-1 underline text-green-700">added</span></div>
+              <div className="text-xs">
+                {parseTracked(m.tracked).map((o, i) => o.op === "del"
+                  ? <del key={i} className="bg-red-100 text-red-800">{o.text}</del>
+                  : o.op === "ins" ? <ins key={i} className="bg-green-100 text-green-800">{o.text}</ins> : <span key={i}>{o.text}</span>)}
+              </div>
+            </div>
+          )}
           {(showPaper || m.reference || fromFile) && (
             <div className="grid gap-x-4 gap-y-1.5 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
               {showPaper && <div><div className={label}>Paper English</div><div className="text-xs">{m.paper}</div></div>}

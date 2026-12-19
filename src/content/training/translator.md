@@ -166,6 +166,23 @@ language, with a paper translation that is already validated. Your task is
 to check that each screen uses the validated wording, and to fix the rows
 that do not.
 
+### What you receive
+
+| Item | What it is |
+| --- | --- |
+| Screen files | The text the patient will see on the device. The only thing you change. |
+| Paper English | The questionnaire as it was printed on paper. |
+| Validated translation | The approved translation of the paper. You copy from it and never change it. |
+| Screens | A picture or a list of every English screen, to see whether a text is a question, an answer or a button. |
+
+You also get the client's guide for linguists and instructions from your
+project manager. Read both first. If anything is missing for your language,
+tell your project manager before you start: the job cannot be done without
+the validated translation.
+
+Sign in with the email address your project manager has for you. With a
+different address your inbox is empty.
+
 ### 1. Open the package
 
 ![Inbox with a package](/training/translator/08-package-inbox.png)
@@ -220,6 +237,15 @@ validated translation is wrong, do not change it: add a comment.
 Keep the tags (`{1}`, `{2}`). If a red or yellow
 warning appears under the row, click **Fix tags**.
 
+Under each row, **Save** keeps your text so you can come back to it, and
+**Confirm** marks the row as final. **Copy tags** puts the missing tags into
+your text; move each one to the right word afterwards. **Show screen
+preview** shows the whole screen in English and in your language.
+
+Rows marked **New electronic text** exist only on the device (buttons such
+as Next and Back). There is no paper for them: translate them yourself and
+use the same wording in every file.
+
 ### 5. Comment when something is unclear
 
 Click **Comment** under the row, write your question and click **Add
@@ -230,14 +256,43 @@ every row that has one.
 
 1. On the package page, click **Download Excel**.
 2. On the sheet **All rows**, change only the columns with a yellow heading:
-   **Final translation**, **Confirmed** and **Your comment**. Choose **Yes**
-   under **Confirmed** when a row is final. Do not delete rows, columns or
-   sheets.
-3. Save it, then choose it under **Upload reviewed Excel** and click
+   **Final translation**, **Confirmed** and **Your comment**. **Confirmed**
+   is a dropdown: click the cell, open the small arrow and choose **Yes**
+   when the row is final (you can also type Yes). Do not delete rows,
+   columns or sheets.
+3. Read **What changed in the English** before you change a row. Words in
+   red with a line through them were in the paper English and are gone.
+   Words in green and underlined are new in the electronic English. Change
+   the translation only for those words. An empty cell means the words of
+   the English did not change.
+4. Read **Client's note** as well. It is the client's own instruction for
+   that row, when there is one.
+5. Save it, then choose it under **Upload reviewed Excel** and click
    **Upload**.
 
 The page then says how many rows were saved, and lists any row it could not
 use and why.
+
+### Fixing QA errors in Excel
+
+Click **Run QA check** on the package page. It checks every file for missing
+or misplaced tags, empty rows, numbers that differ from the English, double
+spaces and similar slips. When it finds something, the download button reads
+**Download Excel with QA errors** and the file has one more sheet,
+**QA errors**, with one error per line.
+
+1. Start with the lines marked **Must fix**.
+2. Read the **Error** column, then correct the text in **Corrected
+   translation** on the same line. A corrected row counts as confirmed.
+3. If the text is right as it is, choose **Not an error** under **Your
+   answer** and say why in **Your comment**. A **Must fix** error cannot be
+   answered this way; it has to be corrected.
+4. A row with two errors is on two lines. Correct it on one of them.
+5. Save, then upload the file under **Upload reviewed Excel**.
+
+The page says how many errors were fixed, how many you answered, and how
+many are still open. The same errors also show in the **QA errors** column
+of the sheet **All rows**.
 
 ### 6. Deliver
 
@@ -245,6 +300,11 @@ When every row in a file is confirmed, click **Deliver finished files** on
 the package page. You can deliver files one by one as you finish them. A
 file that still has open rows stays with you, and the page says how many
 are left.
+
+After delivery your project manager checks the work and may send back
+questions or a list of errors. You can stop at any time: saved rows stay and
+the package remains in your inbox. If you need help, give your project
+manager the package name, the file and the row number.
 
 ---
 

@@ -4,6 +4,7 @@ import { KpiCard, PageHeader } from "@/components/AppShell";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { packageProgress } from "@/lib/ecoa/migration/packages";
 import { packageAccess } from "@/lib/ecoa/migration/review";
+import { countFindings, openFindings } from "@/lib/ecoa/migration/qa";
 import { Tools } from "./Tools";
 
 // Reading back a large workbook takes longer than the default limit.
@@ -20,6 +21,7 @@ export default async function LinguistPackagePage({ params }: { params: Promise<
   const files = (await packageProgress(packageId)).filter((f) => access.jobIds.includes(f.id));
   const rows = files.reduce((s, f) => s + f.rows, 0);
   const confirmed = files.reduce((s, f) => s + f.confirmed, 0);
+  const qa = countFindings(await openFindings(access.jobIds));
   const mine = files.filter((f) => f.assigned_to === me.id && !CLOSED.includes(f.status));
   return (
     <>
@@ -47,6 +49,8 @@ export default async function LinguistPackagePage({ params }: { params: Promise<
         matching={files.reduce((s, f) => s + f.matchingOpen, 0)}
         canDeliver={mine.length > 0}
         ready={mine.filter((f) => f.rows > 0 && f.confirmed === f.rows).length}
+        qaOpen={qa.open}
+        qaMustFix={qa.mustFix}
       />
       <div className="bg-white rounded-xl border border-[color:var(--color-border)] overflow-x-auto">
         <table className="w-full text-sm">
