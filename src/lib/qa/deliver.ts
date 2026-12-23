@@ -26,7 +26,6 @@ import { checkTags, tagKinds } from "@/lib/jobs/tags";
 import { TAG_RULES } from "@/lib/jobs/save-segment";
 import { readAll } from "@/lib/supabase/read-all";
 import { runOpusQa, mapOpusSeverity, type OpusFinding } from "./opus";
-import { recordTestSubmissionWithVendorPortal } from "./record-test-submission";
 import { isThirdPartyAiAllowed, auditThirdPartyAiCall } from "@/lib/ai-policy";
 
 export interface QaRunResult {
@@ -56,7 +55,7 @@ async function loadJob(jobId: string) {
   const supabase = await getServiceClient();
   const { data: job } = await supabase
     .from("jobs")
-    .select("id, status, source_lang, target_lang, job_class, qa_enabled, assigned_to, external_ref, package_id")
+    .select("id, status, source_lang, target_lang, job_class, qa_enabled, assigned_to, package_id")
     .eq("id", jobId)
     .maybeSingle();
   return { supabase, job };
@@ -165,22 +164,15 @@ export async function finalizeDelivery(jobId: string, userId: string): Promise<D
     }
   }
 
-  // Test jobs short-circuit to submitted, then notify the vendor portal so
-  // it can flip cvp_test_submissions / combinations and trigger AI grading.
-  // Vendor-portal callback is best-effort — TM-side state is the source of
-  // truth, and a reconciliation job replays missed callbacks.
+  // Test jobs go straight to submitted. The vendor portal collects them from
+  // /api/admin/test-jobs/deliveries, which lists tests by submitted_at, so a
+  // test without that time is never graded.
   if (job.job_class === "test") {
-    await supabase.from("jobs").update({ status: "submitted" }).eq("id", jobId);
-    const callbackResult = await recordTestSubmissionWithVendorPortal({
-      jobId,
-      externalRef: (job as { external_ref: string | null }).external_ref ?? null,
-    });
-    if (!callbackResult.ok) {
-      console.warn("vendor-portal test submission callback skipped", {
-        jobId,
-        reason: callbackResult.reason,
-      });
-    }
+    const { error } = await supabase
+      .from("jobs")
+      .update({ status: "submitted", submitted_at: new Date().toISOString() })
+      .eq("id", jobId);
+    if (error) return { ok: false, error: `Could not submit the test: ${error.message}` };
     return { ok: true, status: "submitted", job_class: "test" };
   }
 
